@@ -10,6 +10,7 @@
 # downloaded and run.
 
 set -euo pipefail
+umask 022  # the service user must be able to read the files
 
 PREFIX=/opt/pironman5
 CONFIG_DIR=/etc/pironman5
@@ -26,9 +27,17 @@ CONFIG_TXT=/boot/firmware/config.txt
 [[ -f $CONFIG_TXT ]] || CONFIG_TXT=/boot/config.txt
 # The IR receiver of the case is on GPIO 13.
 IR_OVERLAY="dtoverlay=gpio-ir,gpio_pin=13"
+MISSING=()
 for line in "dtparam=spi=on" "dtparam=i2c_arm=on" "$IR_OVERLAY"; do
-    grep -qxF "$line" "$CONFIG_TXT" || echo "$line" >> "$CONFIG_TXT"
+    grep -qxF "$line" "$CONFIG_TXT" || MISSING+=("$line")
 done
+# The file can end in a section for another model, or without a newline.
+if ((${#MISSING[@]})); then
+    printf '%s\n' "" "[all]" "${MISSING[@]}" >> "$CONFIG_TXT"
+fi
+# config.txt enables the I2C bus, but this module makes /dev/i2c-1.
+echo i2c-dev > /etc/modules-load.d/pironman5.conf
+modprobe i2c-dev || echo "    cannot load i2c-dev, reboot to use the display" >&2
 
 echo "==> Setting POWER_OFF_ON_HALT=1 in the bootloader config"
 # In halt the Pi 5 keeps 3.3 V on and GPIO6 goes back to its pull-up, so the case fans run.
