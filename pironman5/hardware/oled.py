@@ -69,11 +69,9 @@ class Canvas:
         self.blit(x, y, [(1 << h) - 1] * w)
 
     def meter(self, x: int, y: int, w: int, percent: float) -> None:
-        """A 5 px bar with round ends on a dotted track."""
-        self.blit(x, y + 2, [1, 0] * (w // 2) + [1])
-        fill = round(w * min(100.0, max(0.0, percent)) / 100)
-        self.rect(x, y + 1, fill, 3)
-        self.rect(x + 1, y, fill - 2, 5)
+        """A 7 px frame with round corners and a bar in it."""
+        self.blit(x, y, [0x3E] + [0x41] * (w - 2) + [0x3E])
+        self.rect(x + 2, y + 2, round((w - 4) * min(100.0, max(0.0, percent)) / 100), 3)
 
     def invert(self, x: int, y: int, w: int, h: int) -> None:
         for i in range(x, x + w):
@@ -131,7 +129,7 @@ def draw(sample: Sample, cfg: Config, fan_on: bool) -> Canvas:
     for row, (label, percent) in enumerate(meters):
         y = _METERS + 10 * row
         canvas.text(0, y, label)
-        canvas.meter(_BAR[0], y + 1, _BAR[1], percent)
+        canvas.meter(_BAR[0], y, _BAR[1], percent)
         canvas.text_right(_RIGHT, y, f"{percent:.0f}%")
 
     _footer(canvas, sample)
