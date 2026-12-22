@@ -1,6 +1,7 @@
 import pytest
 
-from pironman5.config import Config, ConfigError, load_config
+from pironman5 import config
+from pironman5.config import Config, ConfigError, default_config_path, load_config
 
 
 def test_defaults_validate():
@@ -59,6 +60,18 @@ def test_save_and_reload_roundtrip(tmp_path):
     reloaded = load_config(path)
     assert reloaded.rgb.style == "rainbow"
     assert reloaded.fan.mode == "on"
+
+
+def test_default_path_is_the_file_of_the_installed_service(tmp_path, monkeypatch):
+    monkeypatch.delenv("PIRONMAN5_CONFIG", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    service = tmp_path / "service.json"
+    monkeypatch.setattr(config, "SERVICE_CONFIG", service)
+    assert default_config_path() == tmp_path / "pironman5" / "config.json"
+    service.touch()
+    assert default_config_path() == service
+    monkeypatch.setenv("PIRONMAN5_CONFIG", "/other.json")
+    assert default_config_path().as_posix() == "/other.json"
 
 
 def test_per_led_colors_normalized_to_led_count():

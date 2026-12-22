@@ -17,6 +17,7 @@ from .logger import LEVELS, get_logger
 log = get_logger("config")
 
 ENV_CONFIG_PATH = "PIRONMAN5_CONFIG"
+SERVICE_CONFIG = Path("/etc/pironman5/config.json")
 
 RGB_STYLES = ("solid", "breathing", "flow", "flow_reverse", "rainbow", "rainbow_reverse", "hue_cycle")
 FAN_MODES = ("off", "on", "auto")
@@ -212,10 +213,12 @@ def _known(name: str, section: Any, values: Any) -> dict[str, Any]:
 
 
 def default_config_path() -> Path:
-    """Env override, then XDG, then ~/.config."""
+    """Env override, then the file of the installed service, then XDG, then ~/.config."""
     env = os.environ.get(ENV_CONFIG_PATH)
     if env:
         return Path(env).expanduser()
+    if SERVICE_CONFIG.exists():
+        return SERVICE_CONFIG
     xdg = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg).expanduser() if xdg else Path.home() / ".config"
     return base / "pironman5" / "config.json"

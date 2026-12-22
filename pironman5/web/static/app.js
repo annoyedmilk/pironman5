@@ -515,6 +515,7 @@ function syncControls(force) {
     if (force || (el !== document.activeElement && !pending[el.dataset.cfg])) writeControl(el, cfg[section][key]);
     showOutput(el);
   }
+  set("web-port", cfg.web.port);
   $("rgb-synced").hidden = !cfg.rgb.sync;
   $("rgb-perled").hidden = cfg.rgb.sync;
   const box = $("led-pickers");
