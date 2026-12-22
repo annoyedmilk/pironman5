@@ -52,8 +52,8 @@ sudo ./deploy/install.sh
 ```
 
 The installer creates a dedicated `pironman5` service user, installs the package
-into a virtualenv under `/opt/pironman5`, enables SPI/I2C, installs the
-device-tree overlay and systemd units, and starts the service. It also sets
+into a virtualenv under `/opt/pironman5`, enables SPI, I2C and the IR receiver,
+installs the systemd units, and starts the service. It also sets
 `POWER_OFF_ON_HALT=1` in the bootloader config, unless the option is already
 set, so the case fans stop when the Pi is shut down. Open
 `http://<your-pi>:34001` for the dashboard. Reboot so the overlays and the
@@ -128,7 +128,7 @@ pironman5/
   history/          SQLite time-series store
   hardware/         fan, rgb, oled, gpio (each with a mock fallback)
   web/              HTTP and WebSocket server (standard library), REST API, static dashboard
-deploy/             systemd unit, overlay, installer
+deploy/             systemd units, installer
 tests/              pytest suite
 ```
 

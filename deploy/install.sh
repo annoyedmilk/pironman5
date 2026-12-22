@@ -4,9 +4,9 @@
 # Run from a checkout of this repository: sudo ./deploy/install.sh
 #
 # It creates a dedicated service user, installs the package into a virtualenv
-# under /opt/pironman5, drops the device-tree overlay and systemd units, sets
-# POWER_OFF_ON_HALT=1 in the bootloader config, then enables the service. If
-# uv is absent, its upstream install script is downloaded and run.
+# under /opt/pironman5, installs the systemd units, sets POWER_OFF_ON_HALT=1 in
+# the bootloader config, then enables the service. If uv is absent, its upstream
+# install script is downloaded and run.
 
 set -euo pipefail
 
@@ -20,17 +20,14 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
-echo "==> Enabling SPI and I2C overlays in /boot/firmware/config.txt"
+echo "==> Enabling SPI, I2C and the IR receiver in config.txt"
 CONFIG_TXT=/boot/firmware/config.txt
 [[ -f $CONFIG_TXT ]] || CONFIG_TXT=/boot/config.txt
-for line in "dtparam=spi=on" "dtparam=i2c_arm=on" "dtoverlay=sunfounder-pironman5"; do
+# The IR receiver of the case is on GPIO 13.
+IR_OVERLAY="dtoverlay=gpio-ir,gpio_pin=13"
+for line in "dtparam=spi=on" "dtparam=i2c_arm=on" "$IR_OVERLAY"; do
     grep -qxF "$line" "$CONFIG_TXT" || echo "$line" >> "$CONFIG_TXT"
 done
-
-echo "==> Installing device-tree overlay"
-install -m 0644 "$REPO_DIR/deploy/overlays/sunfounder-pironman5.dtbo" \
-    /boot/firmware/overlays/ 2>/dev/null || \
-install -m 0644 "$REPO_DIR/deploy/overlays/sunfounder-pironman5.dtbo" /boot/overlays/
 
 echo "==> Setting POWER_OFF_ON_HALT=1 in the bootloader config"
 # In halt the Pi 5 keeps 3.3 V on and GPIO6 goes back to its pull-up, so the case fans run.
