@@ -24,7 +24,6 @@ fi
 
 echo "==> Enabling SPI, I2C and the IR receiver in config.txt"
 CONFIG_TXT=/boot/firmware/config.txt
-[[ -f $CONFIG_TXT ]] || CONFIG_TXT=/boot/config.txt
 # The IR receiver of the case is on GPIO 13.
 IR_OVERLAY="dtoverlay=gpio-ir,gpio_pin=13"
 MISSING=()
