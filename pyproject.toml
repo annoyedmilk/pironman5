@@ -10,19 +10,11 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 
-# Base deps: enough to run the service + web UI (mock mode runs anywhere).
 dependencies = [
     "psutil>=5.9",
 ]
 
 [project.optional-dependencies]
-# Pi-only hardware backends. Installed on the device by install.sh.
-hardware = [
-    "rpi.lgpio>=0.6",
-    "smbus2>=0.4",
-    "adafruit-blinka>=8.0",
-    "adafruit-circuitpython-neopixel-spi>=1.0",
-]
 dev = [
     "pytest>=8.0",
     "ruff>=0.4",

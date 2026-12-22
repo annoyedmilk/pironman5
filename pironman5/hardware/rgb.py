@@ -1,14 +1,17 @@
-"""WS2812 strip over SPI through Adafruit NeoPixel_SPI.
+"""WS2812 strip on the data line of SPI bus 0.
 
 frame() is the full lighting logic. The driver thread only shows its result.
 """
 
 from __future__ import annotations
 
+import struct
 import threading
 import time
 from collections.abc import Callable
+from fcntl import ioctl
 from functools import partial
+from io import FileIO
 from typing import Any
 
 from ..config import RGBConfig
@@ -98,27 +101,42 @@ def frame(cfg: RGBConfig, t: float) -> Frame:
     return EFFECTS[cfg.style](cfg, t)
 
 
+# One SPI byte makes one WS2812 bit: a short high pulse is 0, a long one is 1.
+_SPI_HZ = 6_400_000
+_BITS = [bytes(0xF0 if byte >> bit & 1 else 0xC0 for bit in range(7, -1, -1)) for byte in range(256)]
+_RESET = bytes(64)  # 80 us low
+_SPI_WR_MODE = 0x40016B01  # linux/spi/spidev.h
+_SPI_WR_MAX_SPEED_HZ = 0x40046B04
+
+
+def encode(colors: list[Color]) -> bytes:
+    """The SPI data for the colors. A WS2812 takes green first."""
+    return _RESET + b"".join(_BITS[g] + _BITS[r] + _BITS[b] for r, g, b in colors) + _RESET
+
+
+class Strip:
+    def __init__(self) -> None:
+        self._spi = FileIO("/dev/spidev0.0", "r+")
+        ioctl(self._spi, _SPI_WR_MODE, b"\0")
+        ioctl(self._spi, _SPI_WR_MAX_SPEED_HZ, struct.pack("=I", _SPI_HZ))
+
+    def show(self, colors: list[Color]) -> None:
+        self._spi.write(encode(colors))
+
+
 class NullStrip:
-    def __setitem__(self, index: int, color: Color) -> None:
-        pass
-
-    def show(self) -> None:
+    def show(self, colors: list[Color]) -> None:
         pass
 
 
-def open_strip(count: int, mock: bool) -> Any:
+def open_strip(mock: bool) -> Any:
     if mock:
         return NullStrip()
     try:
-        import board
-        import neopixel_spi as neopixel
-
-        strip = neopixel.NeoPixel_SPI(board.SPI(), count, pixel_order=neopixel.GRB, auto_write=False)
-        strip.fill(0)
-        strip.show()
-        log.info("WS2812 strip opened (%d LEDs over SPI)", count)
+        strip = Strip()
+        log.info("WS2812 strip opened")
         return strip
-    except Exception as exc:  # noqa: BLE001, the Adafruit stack raises its own exception types
+    except OSError as exc:
         log.warning("WS2812 unavailable (%s) - LEDs have no effect", exc)
         return NullStrip()
 
@@ -126,9 +144,8 @@ def open_strip(count: int, mock: bool) -> Any:
 class RGBDriver:
     def __init__(self, cfg: RGBConfig, mock: bool = False) -> None:
         self.cfg = cfg
-        self.colors: list[Color] = [BLACK] * cfg.led_count
-        self._mock = mock
-        self._strip = open_strip(cfg.led_count, mock)
+        self.colors: list[Color] = []  # what the strip shows, empty: not known
+        self._strip = open_strip(mock)
         self._wake = threading.Event()
         self._running = True
         self._thread = threading.Thread(target=self._run, name="rgb", daemon=True)
@@ -143,12 +160,8 @@ class RGBDriver:
     def _show(self, colors: list[Color]) -> None:
         if colors == self.colors:
             return
-        if len(colors) != len(self.colors):
-            self._show([BLACK] * len(self.colors))
-            self._strip = open_strip(len(colors), self._mock)
-        for i, color in enumerate(colors):
-            self._strip[i] = color
-        self._strip.show()
+        # A shorter strip leaves LEDs over. They go off.
+        self._strip.show(colors + [BLACK] * (len(self.colors) - len(colors)))
         self.colors = colors
 
     def _run(self) -> None:
@@ -158,7 +171,7 @@ class RGBDriver:
             try:
                 colors, delay = frame(self.cfg, time.monotonic())
                 self._show(colors)
-            except Exception:  # keep the thread alive, the SPI backend raises its own types
+            except Exception:  # one bad frame must not stop the lighting
                 log.exception("rgb frame failed")
                 delay = 1.0
             self._wake.wait(delay)
@@ -170,4 +183,4 @@ class RGBDriver:
         self._wake.set()
         if self._thread.is_alive():
             self._thread.join()
-        self._show([BLACK] * len(self.colors))
+        self._strip.show([BLACK] * len(self.colors))

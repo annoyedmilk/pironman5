@@ -4,9 +4,10 @@ from dataclasses import replace
 import pytest
 
 from pironman5.config import Config, FanConfig, RGBConfig
+from pironman5.hardware import gpio
 from pironman5.hardware.fan import decide
 from pironman5.hardware.oled import HEIGHT, WIDTH, OLEDDriver, draw
-from pironman5.hardware.rgb import BLACK, EFFECTS, RGBDriver, frame
+from pironman5.hardware.rgb import BLACK, EFFECTS, RGBDriver, encode, frame
 from pironman5.metrics import Interface, Sample
 
 WIRED = Interface("eth0", up=True, ip="10.0.0.2")
@@ -26,6 +27,16 @@ def test_fan_auto_has_hysteresis():
     assert decide(cfg, True, 52.0) is True
     assert decide(cfg, True, 51.0) is False
     assert decide(cfg, True, None) is True
+
+
+def test_gpio_structs_have_the_size_that_the_kernel_expects():
+    # An ioctl number holds the size of its struct in bits 16 to 29.
+    for number, layout in (
+        (gpio._GET_CHIPINFO, gpio._CHIPINFO),
+        (gpio._GET_LINE, gpio._LINE_REQUEST),
+        (gpio._SET_VALUES, gpio._LINE_VALUES),
+    ):
+        assert layout.size == number >> 16 & 0x3FFF
 
 
 def _rgb(**values):
@@ -58,6 +69,29 @@ def test_flow_moves_one_led_and_reverses():
     cfg = _rgb(style="flow", color="#ffffff", speed=100)
     assert [frame(cfg, 0.1 * i + 0.05)[0].index((255, 255, 255)) for i in range(5)] == [0, 1, 2, 3, 0]
     assert frame(replace(cfg, style="flow_reverse"), 0.05)[0].index((255, 255, 255)) == 3
+
+
+def test_spi_data_is_green_red_blue_with_the_high_bit_first():
+    data = encode([(0x80, 0x01, 0x00)]).strip(b"\0")
+    assert data == b"\xc0" * 7 + b"\xf0" + b"\xf0" + b"\xc0" * 7 + b"\xc0" * 8
+
+
+class _Strip:
+    def __init__(self):
+        self.shown = []
+
+    def show(self, colors):
+        self.shown.append(colors)
+
+
+def test_rgb_sends_the_first_frame_and_clears_a_shorter_strip():
+    driver = RGBDriver(_rgb(), mock=True)
+    driver._strip = strip = _Strip()
+    red = (255, 0, 0)
+    for colors in ([BLACK] * 2, [BLACK] * 2, [red] * 2, [red]):
+        driver._show(colors)
+    driver.stop()
+    assert strip.shown == [[BLACK] * 2, [red] * 2, [red, BLACK], [BLACK]]
 
 
 class _StopAfterCheck(threading.Event):

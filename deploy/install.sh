@@ -46,12 +46,6 @@ for grp in spi i2c gpio video; do
     getent group "$grp" >/dev/null && usermod -aG "$grp" "$SERVICE_USER" || true
 done
 
-echo "==> Installing system packages"
-apt-get update -qq
-# swig and liblgpio-dev are needed to build the lgpio extension that the GPIO
-# backend depends on; i2c-tools is handy for verifying the OLED bus.
-apt-get install -y python3-dev liblgpio-dev swig i2c-tools
-
 echo "==> Ensuring uv is available"
 # sudo does not put ~/.local/bin on PATH, so also look where the uv installer puts it.
 UV="$(command -v uv || echo "$HOME/.local/bin/uv")"
@@ -64,7 +58,7 @@ mkdir -p "$PREFIX"
 # A new environment each time, so no package of an older version stays.
 rm -rf "$PREFIX/venv"
 "$UV" venv "$PREFIX/venv"
-"$UV" pip install --python "$PREFIX/venv/bin/python" "$REPO_DIR[hardware]"
+"$UV" pip install --python "$PREFIX/venv/bin/python" "$REPO_DIR"
 # setuptools writes these into the checkout, with root as the owner.
 rm -rf "$REPO_DIR/build" "$REPO_DIR/pironman5.egg-info"
 

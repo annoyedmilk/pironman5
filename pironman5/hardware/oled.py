@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import base64
 import time
+from fcntl import ioctl
+from io import FileIO
 from typing import Any
 
 from ..config import Config
@@ -21,6 +23,7 @@ HEIGHT = 64
 PAGES = HEIGHT // 8
 _ROWS = (1 << HEIGHT) - 1
 ADDR = 0x3C
+_I2C_SLAVE = 0x0703  # linux/i2c-dev.h: select the device address
 
 _INIT = (
     0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0x8D, 0x14, 0x20, 0x00,
@@ -137,13 +140,12 @@ def draw(sample: Sample, cfg: Config, fan_on: bool) -> Canvas:
 
 class Panel:
     def __init__(self) -> None:
-        from smbus2 import SMBus
-
-        self._bus = SMBus(1)
+        self._bus = FileIO("/dev/i2c-1", "r+")
+        ioctl(self._bus, _I2C_SLAVE, ADDR)
         self._cmd(*_INIT)
 
     def _cmd(self, *commands: int) -> None:
-        self._bus.write_i2c_block_data(ADDR, 0x00, list(commands))
+        self._bus.write(bytes([0x00, *commands]))
 
     def power(self, on: bool) -> None:
         self._cmd(0xAF if on else 0xAE)
@@ -157,8 +159,7 @@ class Panel:
     def write(self, page: int, column: int, data: bytes) -> None:
         """Send data to one page, from column to the right."""
         self._cmd(0x21, column, column + len(data) - 1, 0x22, page, page)
-        for i in range(0, len(data), 32):
-            self._bus.write_i2c_block_data(ADDR, 0x40, list(data[i : i + 32]))
+        self._bus.write(b"\x40" + data)
 
     def close(self) -> None:
         self.power(False)
@@ -189,7 +190,7 @@ def open_panel(mock: bool) -> Any:
         panel = Panel()
         log.info("OLED opened (SSD1306 @0x%02X)", ADDR)
         return panel
-    except (ImportError, OSError) as exc:
+    except OSError as exc:
         log.warning("OLED unavailable (%s) - display has no effect", exc)
         return NullPanel()
 
