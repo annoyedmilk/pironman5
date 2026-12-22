@@ -11,7 +11,7 @@ from typing import Any
 
 from .config import Config, load_config
 from .hardware import FanDriver, OLEDDriver, RGBDriver
-from .history import HistoryStore
+from .history import open_history
 from .logger import get_logger, setup_logging
 from .metrics import MockBoard, PiBoard, Sampler
 
@@ -66,7 +66,7 @@ class Core:
         self.mock = mock
         self.hub = Hub()
         self.sampler = Sampler(MockBoard() if mock else PiBoard())
-        self.history = HistoryStore(config.resolved_db_path) if config.history.enable else None
+        self.history = open_history(config.resolved_db_path) if config.history.enable else None
         self.rgb = RGBDriver(config.rgb, mock)
         self.fan = FanDriver(config.fan, mock)
         self.oled = OLEDDriver(mock)

@@ -10,7 +10,7 @@ import threading
 from typing import Any
 
 from . import __version__
-from .config import ConfigError, load_config
+from .config import ConfigError, WebConfig, load_config
 from .core import Core
 from .logger import get_logger, setup_logging
 from .metrics import snapshot
@@ -88,6 +88,14 @@ def cmd_config(args: argparse.Namespace) -> int:
     return 0
 
 
+def _start_web(core: Core, cfg: WebConfig) -> None:
+    """Start the dashboard. The fans, LEDs and display must also run without it."""
+    try:
+        Server(core, cfg.host, cfg.port).start()
+    except OSError as exc:
+        log.error("no dashboard on %s:%d: %s", cfg.host, cfg.port, exc)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     if args.log_level:
@@ -110,12 +118,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     try:
         core.start()
         if cfg.web.enable:
-            server = Server(core, cfg.web.host, cfg.web.port)
-            server.start()
+            _start_web(core, cfg.web)
         core.run(stop)
-    except OSError as exc:
-        log.error("cannot start: %s", exc)
-        return 1
     finally:
         core.stop()
     return 0

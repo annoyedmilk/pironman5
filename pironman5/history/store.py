@@ -41,19 +41,28 @@ def _mean(rows: list[Row]) -> Row:
     return tuple(out)
 
 
+def _connect(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # The tick thread writes and the web threads read. The lock of the store serializes them.
+    conn = sqlite3.connect(path, check_same_thread=False)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute(_SCHEMA)
+        conn.commit()
+    except sqlite3.Error:
+        conn.close()
+        raise
+    return conn
+
+
 class HistoryStore:
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
         self._lock = threading.Lock()
         self._ring: deque[Row] = deque(maxlen=RING_SIZE)
         self._pending: list[Row] = []
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        # The tick thread writes and the web threads read. The lock serializes them.
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=NORMAL")
-        self._conn.execute(_SCHEMA)
-        self._conn.commit()
+        self._conn = _connect(self.db_path)
         log.info("history store at %s", self.db_path)
 
     def add(self, sample: Any, retention_days: int = 30) -> None:
@@ -95,3 +104,12 @@ class HistoryStore:
             if self._pending:
                 self._flush()
             self._conn.close()
+
+
+def open_history(db_path: Path) -> HistoryStore | None:
+    """The store, or None when the database cannot be used."""
+    try:
+        return HistoryStore(db_path)
+    except (OSError, sqlite3.Error) as exc:
+        log.error("no history, cannot open %s: %s", db_path, exc)
+        return None

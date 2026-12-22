@@ -10,6 +10,8 @@ Group=pironman5
 # The installer adds the user to the groups spi, i2c, gpio and video (for vcgencmd).
 # The history database is in /var/lib/pironman5. systemd creates it for the service user.
 StateDirectory=pironman5
+# For a web.port below 1024.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 ExecStart=/opt/pironman5/venv/bin/pironman5 run
 Restart=on-failure
 RestartSec=3
