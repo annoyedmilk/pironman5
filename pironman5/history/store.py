@@ -61,16 +61,19 @@ class HistoryStore:
         row = (sample.time, *(getattr(sample, name) for name in SERIES))
         with self._lock:
             if self._pending and row[0] // ROW_SECONDS != self._pending[0][0] // ROW_SECONDS:
-                self._flush()
-                self._conn.execute("DELETE FROM samples WHERE ts < ?", (row[0] - retention_days * 86400,))
-                self._conn.commit()
+                self._flush(row[0] - retention_days * 86400)
             self._pending.append(row)
             self._ring.append(row)
 
-    def _flush(self) -> None:
-        self._conn.execute(_INSERT, _mean(self._pending))
-        self._conn.commit()
-        self._pending.clear()
+    def _flush(self, oldest: float = 0.0) -> None:
+        """Write the pending minute and delete the rows before oldest."""
+        row, self._pending = _mean(self._pending), []
+        try:
+            with self._conn:
+                self._conn.execute(_INSERT, row)
+                self._conn.execute("DELETE FROM samples WHERE ts < ?", (oldest,))
+        except sqlite3.Error as exc:  # for example a full disk, the next minute tries again
+            log.warning("cannot write the history: %s", exc)
 
     def query(self, range_seconds: float, max_points: int = 360) -> list[dict[str, Any]]:
         """Samples of the last range_seconds, averaged into at most max_points."""

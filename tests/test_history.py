@@ -73,3 +73,16 @@ def test_missing_values_become_null(tmp_path):
     assert sample["cpu_percent"] == 5.0
     assert sample["cpu_temperature"] is None
     store.close()
+
+
+def test_failed_write_does_not_stop_the_samples(tmp_path):
+    store = HistoryStore(tmp_path / "h.db")
+    now = time.time()
+    store._conn.execute("PRAGMA query_only=1")
+    store.add(_sample(now - 120, cpu=1.0))
+    store.add(_sample(now - 60, cpu=2.0))
+    store._conn.execute("PRAGMA query_only=0")
+    store.add(_sample(now, cpu=3.0))
+    assert [s["cpu_percent"] for s in store.query(range_seconds=600)] == [1.0, 2.0, 3.0]
+    store.close()
+    assert [cpu for _, cpu in _rows(tmp_path / "h.db")] == [2.0, 3.0]
