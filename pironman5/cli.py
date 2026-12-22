@@ -98,9 +98,7 @@ def _start_web(core: Core, cfg: WebConfig) -> None:
 
 def cmd_run(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
-    if args.log_level:
-        cfg.system.log_level = args.log_level
-    setup_logging(cfg.system.log_level)
+    setup_logging(args.log_level or cfg.system.log_level)
     log.info("config file %s", cfg.path)
 
     # Write the defaults on the first run, so the config file always exists.

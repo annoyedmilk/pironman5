@@ -136,11 +136,12 @@ class Core:
             changed = stamp is not None and stamp != self._config_stamp
             base = load_config(self.config.path) if changed else self.config
             cfg, touched = base.merged(patch)
+            if cfg.system.log_level != self.config.system.log_level:  # else --log-level stays active
+                setup_logging(cfg.system.log_level)
             self.config = cfg
             self.rgb.apply(cfg.rgb)
             if "oled" in touched:
                 self.oled.wake()
-            setup_logging(cfg.system.log_level)
             try:
                 cfg.save()
             except OSError:

@@ -1,8 +1,10 @@
+import logging
 import socket
 
 from pironman5.cli import _start_web, main
 from pironman5.config import Config, WebConfig
 from pironman5.core import Core
+from pironman5.logger import setup_logging
 
 
 def test_a_bad_history_database_does_not_stop_the_service(config):
@@ -30,6 +32,14 @@ def test_a_failed_save_does_not_revert_the_change_before(core, monkeypatch):
     core.update_config({"fan": {"mode": "on"}})
     core.update_config({"rgb": {"brightness": 5}})
     assert (core.config.fan.mode, core.config.rgb.brightness) == ("on", 5)
+
+
+def test_log_level_of_the_command_line_survives_other_changes(core):
+    setup_logging("debug")
+    core.update_config({"rgb": {"speed": 10}})
+    assert logging.getLogger("pironman5").level == logging.DEBUG
+    core.update_config({"system": {"log_level": "error"}})
+    assert logging.getLogger("pironman5").level == logging.ERROR
 
 
 def test_cli_reports_a_file_that_it_cannot_write(tmp_path, monkeypatch, capsys):
