@@ -13,6 +13,7 @@ live metrics and keeps a history. One Python package, one config file, and
 On Raspberry Pi OS, 64-bit, Bookworm or later:
 
 ```bash
+sudo apt install git curl
 git clone https://github.com/annoyedmilk/pironman5.git
 cd pironman5
 sudo ./deploy/install.sh
