@@ -6,7 +6,7 @@
   --raised: #f0efec;
   --text: #0b0b0b;
   --text-2: #52514e;
-  --muted: #898781;
+  --muted: #73716c;
   --grid: #e1e0d9;
   --axis: #c3c2b7;
   --border: rgba(11, 11, 11, .10);
@@ -27,6 +27,7 @@
     --raised: #262624;
     --text: #f0efec;
     --text-2: #c3c2b7;
+    --muted: #898781;
     --grid: #2c2c2a;
     --axis: #383835;
     --border: rgba(255, 255, 255, .10);
@@ -44,6 +45,7 @@
   --raised: #262624;
   --text: #f0efec;
   --text-2: #c3c2b7;
+  --muted: #898781;
   --grid: #2c2c2a;
   --axis: #383835;
   --border: rgba(255, 255, 255, .10);
@@ -73,7 +75,7 @@ h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
 .top {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
-  padding: 10px 24px;
+  padding: 10px max(24px, (100% - 1192px) / 2); /* the edges of main */
   background: color-mix(in srgb, var(--page) 85%, transparent);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border);
@@ -85,7 +87,7 @@ h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
   font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
   padding: 1px 6px; border-radius: 5px; border: 1px solid var(--axis); color: var(--text-2);
 }
-.conn { display: flex; align-items: center; gap: 7px; color: var(--text-2); font-size: 13px; min-width: 96px; }
+.conn { display: flex; align-items: center; gap: 7px; color: var(--text-2); font-size: 13px; }
 .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .conn.live i { background: var(--good); }
 .icon-btn {
@@ -166,6 +168,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px; transition: o
 .link b { font-weight: 600; color: var(--text); }
 .link .name { color: var(--muted); }
 .link:not(.up) dd { color: var(--text-2); }
+.link:not(.up) .live-row { display: none; }
 
 /* health: icon, label and state text, not color alone */
 .health { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; border-top: 1px solid var(--grid); padding-top: 4px; }
@@ -178,7 +181,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px; transition: o
 .health .now em { color: var(--text); font-weight: 600; }
 
 /* history chart */
-.chart { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding-bottom: 6px; transition: opacity .2s; }
+.chart { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; padding-bottom: 6px; transition: opacity .2s; }
 .chart.loading { opacity: .6; }
 .plot-box { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .plot-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
@@ -257,13 +260,10 @@ input[type=color] { width: 40px; height: 30px; padding: 2px; border: 1px solid v
   .chart { grid-template-columns: 1fr; }
   main, .top { padding-left: 16px; padding-right: 16px; }
   .label { width: 104px; }
-  /* One header row: the host name gives way, the connection state is the dot only. */
+  /* One header row: no host name, the connection state is the dot only. */
   .top { flex-wrap: nowrap; gap: 8px; }
   .top .seg a { padding: 4px 8px; }
-  .brand { min-width: 0; }
-  #hostname { overflow: hidden; text-overflow: ellipsis; }
-  .conn { min-width: 0; }
-  #conn-text { display: none; }
+  #hostname, #conn-text { display: none; }
   /* The range buttons share the row. */
   #range { width: 100%; }
   #range label, #range span { flex: 1; }

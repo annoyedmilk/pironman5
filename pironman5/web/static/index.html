@@ -135,8 +135,8 @@
     <template id="link-tpl">
       <dl class="rows clip link">
         <div><dt><i></i><b class="kind"></b><span class="name"></span></dt><dd class="ip"></dd></div>
-        <div><dt>Link</dt><dd class="detail"></dd></div>
-        <div><dt>Traffic</dt><dd class="flow"></dd></div>
+        <div class="live-row"><dt>Link</dt><dd class="detail"></dd></div>
+        <div class="live-row"><dt>Traffic</dt><dd class="flow"></dd></div>
         <div class="mac-row"><dt>MAC</dt><dd class="mac"></dd></div>
       </dl>
     </template>
@@ -219,7 +219,7 @@
     <div class="field"><label class="label" for="oled-brightness">Brightness</label>
       <input type="range" id="oled-brightness" min="0" max="100" data-cfg="oled.brightness"><output for="oled-brightness" data-suffix="%"></output></div>
     <div class="field"><label class="label" for="oled-sleep">Sleep after</label>
-      <input type="number" id="oled-sleep" min="0" max="3600" step="1" data-cfg="oled.sleep_timeout"><span class="hint">seconds, 0 keeps it on</span></div>
+      <input type="number" id="oled-sleep" min="0" max="3600" step="1" data-cfg="oled.sleep_timeout"><span class="hint">seconds, 0: never</span></div>
   </article>
 
   <article class="card span-6">

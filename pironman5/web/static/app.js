@@ -102,7 +102,7 @@ function render(f) {
   set("power-unit", f.power_watts == null ? "" : "W");
   set("input-v", fmtVolt(f.input_voltage));
   set("core-v", fmtVolt(f.cpu_voltage));
-  set("batt-v", fmtVolt(f.battery_voltage));
+  set("batt-v", f.battery_voltage < 0.5 && f.battery_voltage != null ? "None" : fmtVolt(f.battery_voltage));
   renderHealth(f.throttle || {});
 
   renderLinks(f.interfaces);
@@ -155,6 +155,7 @@ function renderCores(cores) {
 }
 
 // One block of rows for each network interface: state and address, link details, throughput, MAC.
+// The style hides the link and throughput rows of an interface that is down.
 function renderLinks(links) {
   const box = $("links");
   while (box.children.length < links.length) box.appendChild($("link-tpl").content.firstElementChild.cloneNode(true));
@@ -166,8 +167,8 @@ function renderLinks(links) {
     set(part("kind"), link.wireless ? "Wi-Fi" : "Ethernet");
     set(part("name"), link.name);
     set(part("ip"), link.up ? link.ip || "No address" : "Not connected");
-    set(part("detail"), (link.up && [signal, speed].filter(Boolean).join(" · ")) || NA);
-    set(part("flow"), link.up ? `↓ ${fmtRate(link.download)} ↑ ${fmtRate(link.upload)}` : NA);
+    set(part("detail"), [signal, speed].filter(Boolean).join(" · ") || NA);
+    set(part("flow"), `↓ ${fmtRate(link.download)} ↑ ${fmtRate(link.upload)}`);
     set(part("mac"), link.mac || NA);
   });
 }
