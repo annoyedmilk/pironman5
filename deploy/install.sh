@@ -3,10 +3,11 @@
 # Installer for the Pironman 5 service on Raspberry Pi OS (64-bit, Bookworm or later).
 # Run from a checkout of this repository: sudo ./deploy/install.sh
 #
-# It creates a dedicated service user, installs the package into a virtualenv
-# under /opt/pironman5, installs the systemd units, sets POWER_OFF_ON_HALT=1 in
-# the bootloader config, then enables the service. If uv is absent, its upstream
-# install script is downloaded and run.
+# It creates a dedicated service user, installs the locked packages into a
+# virtualenv under /opt/pironman5, links the CLI into /usr/local/bin, installs
+# the systemd units, sets POWER_OFF_ON_HALT=1 in the bootloader config, then
+# enables the service. If uv is absent, its upstream install script is
+# downloaded and run.
 
 set -euo pipefail
 
@@ -53,12 +54,11 @@ if [[ ! -x $UV ]]; then
     curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
 
-echo "==> Creating environment at $PREFIX/venv with uv"
-mkdir -p "$PREFIX"
-# A new environment each time, so no package of an older version stays.
-rm -rf "$PREFIX/venv"
-"$UV" venv "$PREFIX/venv"
-"$UV" pip install --python "$PREFIX/venv/bin/python" "$REPO_DIR"
+echo "==> Installing the package into $PREFIX/venv"
+# A Python that uv manages is in the home of root, where the service user cannot read it.
+UV_PROJECT_ENVIRONMENT="$PREFIX/venv" "$UV" sync --project "$REPO_DIR" --frozen --no-dev \
+    --no-editable --no-managed-python --reinstall-package pironman5
+ln -sf "$PREFIX/venv/bin/pironman5" /usr/local/bin/pironman5
 # setuptools writes these into the checkout, with root as the owner.
 rm -rf "$REPO_DIR/build" "$REPO_DIR/pironman5.egg-info"
 
@@ -74,5 +74,7 @@ systemctl restart pironman5 pironman5-sdslot
 
 echo
 ADDR="$(hostname -I 2>/dev/null | awk '{print $1}')" || true
-echo "Done. The dashboard is on http://${ADDR:-$(hostname)}:34001"
-echo "Reboot so the SPI/I2C overlays and the bootloader config take effect."
+PORT="$(pironman5 config --config "$CONFIG_DIR/config.json" | sed -n 's/.*"port": \([0-9]*\).*/\1/p')"
+echo "Done. The dashboard is on http://${ADDR:-$(hostname)}:$PORT"
+echo "The port is web.port in $CONFIG_DIR/config.json."
+echo "Reboot so the changes of config.txt and the bootloader config take effect."

@@ -1,37 +1,29 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pironman5"
-version = "0.2.3"
-description = "Single-device service for the Pironman 5 case on a Raspberry Pi 5"
+description = "Service and web dashboard for the Pironman 5 case on a Raspberry Pi 5"
 readme = "README.md"
-requires-python = ">=3.10"
-license = { text = "MIT" }
-
-dependencies = [
-    "psutil>=5.9",
-]
-
-[project.optional-dependencies]
-dev = [
-    "pytest>=8.0",
-    "ruff>=0.4",
-]
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["psutil>=5.9"]
+dynamic = ["version"]
 
 [project.scripts]
 pironman5 = "pironman5.cli:main"
 
-[tool.setuptools.packages.find]
-include = ["pironman5*"]
+[dependency-groups]
+dev = ["pytest>=8.0", "ruff>=0.4"]
 
-[tool.setuptools.package-data]
-pironman5 = ["web/static/*"]
+[tool.setuptools]
+packages.find.include = ["pironman5*"]
+package-data.pironman5 = ["web/static/*"]
+dynamic.version.attr = "pironman5.version.__version__"
 
 [tool.ruff]
 line-length = 110
-target-version = "py310"
 
 [tool.pytest.ini_options]
 # Turn warnings into errors so the suite stays clean.

@@ -7,9 +7,7 @@ Wants=network-online.target
 Type=simple
 User=pironman5
 Group=pironman5
-# Hardware access groups: SPI, I2C, GPIO, and video for the VideoCore mailbox
-# (vcgencmd: power, voltages, throttle status).
-SupplementaryGroups=spi i2c gpio video
+# The installer adds the user to the groups spi, i2c, gpio and video (for vcgencmd).
 # The history database is in /var/lib/pironman5. systemd creates it for the service user.
 StateDirectory=pironman5
 ExecStart=/opt/pironman5/venv/bin/pironman5 run
