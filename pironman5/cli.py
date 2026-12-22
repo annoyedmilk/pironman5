@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(args.log_level or "info")
     try:
         return COMMANDS[args.command or "run"](args)
-    except ConfigError as exc:
+    except (ConfigError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

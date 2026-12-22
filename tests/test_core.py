@@ -1,7 +1,7 @@
 import socket
 
-from pironman5.cli import _start_web
-from pironman5.config import WebConfig
+from pironman5.cli import _start_web, main
+from pironman5.config import Config, WebConfig
 from pironman5.core import Core
 
 
@@ -18,3 +18,21 @@ def test_a_used_port_does_not_stop_the_service(core):
     with socket.create_server(("127.0.0.1", 0)) as used:
         _start_web(core, WebConfig(host="127.0.0.1", port=used.getsockname()[1]))
     core.tick()
+
+
+def _fail(*args):
+    raise OSError("read-only file system")
+
+
+def test_a_failed_save_does_not_revert_the_change_before(core, monkeypatch):
+    core.update_config({"rgb": {"speed": 10}})
+    monkeypatch.setattr(Config, "save", _fail)
+    core.update_config({"fan": {"mode": "on"}})
+    core.update_config({"rgb": {"brightness": 5}})
+    assert (core.config.fan.mode, core.config.rgb.brightness) == ("on", 5)
+
+
+def test_cli_reports_a_file_that_it_cannot_write(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(Config, "save", _fail)
+    assert main(["config", "--config", str(tmp_path / "c.json"), "--set", "web.port", "80"]) == 2
+    assert "read-only" in capsys.readouterr().err

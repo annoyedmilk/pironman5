@@ -1,3 +1,6 @@
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from pironman5 import config
@@ -78,6 +81,36 @@ def test_colors_get_the_form_that_the_browser_needs():
     cfg = Config.from_dict({"rgb": {"color": "ff0000", "colors": [" 00ff00 "]}})
     assert cfg.rgb.color == "#ff0000"
     assert cfg.rgb.colors == ["#00ff00"] + ["#ff0000"] * 3
+
+
+def test_save_is_readable_for_the_service_and_leaves_no_temp_file(tmp_path):
+    old = os.umask(0o077)
+    try:
+        Config().save(tmp_path / "config.json")
+    finally:
+        os.umask(old)
+    assert (tmp_path / "config.json").stat().st_mode & 0o777 == 0o644
+    assert [path.name for path in tmp_path.iterdir()] == ["config.json"]
+
+
+def test_parallel_saves_do_not_damage_the_file(tmp_path):
+    path = tmp_path / "config.json"
+
+    def save(count):
+        cfg = Config.from_dict({"rgb": {"led_count": count}})
+        for _ in range(100):
+            cfg.save(path)
+            load_config(path)
+
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(save, (1, 64)))
+
+
+def test_a_file_that_is_not_text_is_a_config_error(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_bytes(b"\xff\xfe")
+    with pytest.raises(ConfigError):
+        load_config(path)
 
 
 def test_per_led_colors_normalized_to_led_count():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from collections.abc import Iterator
@@ -71,6 +72,7 @@ class Core:
         self.fan = FanDriver(config.fan, mock)
         self.oled = OLEDDriver(mock)
         self._update_lock = threading.Lock()
+        self._config_stamp = self._stamp()
 
     def start(self) -> None:
         log.info("core starting (mock=%s)", self.mock)
@@ -118,12 +120,21 @@ class Core:
         frame["mock"] = self.mock
         return frame
 
+    def _stamp(self) -> tuple[int, int] | None:
+        """Identifies one version of the config file. None: there is no file."""
+        try:
+            stat = os.stat(self.config.path or "")
+        except OSError:
+            return None
+        return stat.st_ino, stat.st_mtime_ns
+
     def update_config(self, patch: dict[str, Any]) -> list[str]:
         """Validate patch, apply it to the running service and save it."""
         with self._update_lock:
-            # The CLI can change the file while the service runs, so the file is the base.
-            path = self.config.path
-            base = load_config(path) if path and path.exists() else self.config
+            # The CLI can change the file while the service runs. Then the file is the base.
+            stamp = self._stamp()
+            changed = stamp is not None and stamp != self._config_stamp
+            base = load_config(self.config.path) if changed else self.config
             cfg, touched = base.merged(patch)
             self.config = cfg
             self.rgb.apply(cfg.rgb)
@@ -134,4 +145,5 @@ class Core:
                 cfg.save()
             except OSError:
                 log.exception("failed to persist config")
+            self._config_stamp = self._stamp()
         return touched

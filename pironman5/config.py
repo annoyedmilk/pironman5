@@ -10,6 +10,7 @@ import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 from .logger import LEVELS, get_logger
@@ -183,10 +184,7 @@ class Config:
     def save(self, path: Path | None = None) -> None:
         target = Path(path or self.path or default_config_path())
         target.parent.mkdir(parents=True, exist_ok=True)
-        # Atomic write: temp file, then rename.
-        tmp = target.with_suffix(target.suffix + ".tmp")
-        tmp.write_text(json.dumps(self.to_dict(), indent=2) + "\n")
-        os.replace(tmp, target)
+        _write_atomic(target, json.dumps(self.to_dict(), indent=2) + "\n")
         self.path = target
         log.debug("config saved to %s", target)
 
@@ -212,6 +210,19 @@ def _known(name: str, section: Any, values: Any) -> dict[str, Any]:
     return {key: value for key, value in values.items() if key in vars(section)}
 
 
+def _write_atomic(target: Path, text: str) -> None:
+    """Write a temp file of its own, then rename. The CLI and the service can write at the same time."""
+    with NamedTemporaryFile("w", dir=target.parent, prefix=target.name, delete=False) as tmp:
+        try:
+            tmp.write(text)
+            tmp.flush()
+            os.chmod(tmp.name, 0o644)  # root writes it with the CLI, the service user reads it
+            os.replace(tmp.name, target)
+        except OSError:
+            os.unlink(tmp.name)
+            raise
+
+
 def default_config_path() -> Path:
     """Env override, then the file of the installed service, then XDG, then ~/.config."""
     env = os.environ.get(ENV_CONFIG_PATH)
@@ -231,7 +242,7 @@ def load_config(path: Path | None = None) -> Config:
     if target.exists():
         try:
             data = json.loads(target.read_text())
-        except (json.JSONDecodeError, OSError) as exc:
+        except (ValueError, OSError) as exc:
             raise ConfigError(f"failed to read config {target}: {exc}") from exc
     cfg = Config.from_dict(data)
     cfg.path = target
