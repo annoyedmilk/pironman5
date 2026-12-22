@@ -52,7 +52,8 @@ rm -f "$BOOT_CONF"
 
 echo "==> Creating service user '$SERVICE_USER'"
 id -u "$SERVICE_USER" &>/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
-for grp in spi i2c gpio video; do
+# On Ubuntu the group dialout owns the GPIO, SPI and I2C devices.
+for grp in spi i2c gpio video dialout; do
     getent group "$grp" >/dev/null && usermod -aG "$grp" "$SERVICE_USER" || true
 done
 
