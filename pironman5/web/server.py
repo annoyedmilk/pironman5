@@ -112,7 +112,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> Any:
         """The JSON request body, or None if there is none."""
-        size = int(self.headers.get("Content-Length") or 0)
+        length = self.headers.get("Content-Length") or "0"
+        if not length.isdecimal():
+            self.close_connection = True
+            raise ApiError(400, "invalid Content-Length")
+        size = int(length)
         if size > MAX_BODY:
             self.close_connection = True
             raise ApiError(413, "body too large")

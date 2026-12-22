@@ -65,6 +65,12 @@ def test_cross_origin_patch_is_refused(client, core):
     assert core.config.fan.mode == "auto"
 
 
+def test_invalid_content_length_is_refused(client):
+    for length in ("-1", "abc"):
+        status, _ = client.request("PATCH", "/api/v1/config", {}, {"Content-Length": length})
+        assert status == 400
+
+
 def test_history_endpoint(client):
     status, body = client.get("/api/v1/history?range=1h")
     assert status == 200
