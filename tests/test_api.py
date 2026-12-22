@@ -31,6 +31,13 @@ def test_patch_config_applies_and_persists(client, core):
     assert json.loads(core.config.path.read_text())["rgb"]["color"] == "#ff8800"
 
 
+def test_patch_keeps_a_cli_change_of_the_file(client, core):
+    core.config.merged({"web": {"port": 8080}})[0].save()
+    assert client.patch("/api/v1/config", {"rgb": {"brightness": 50}})[0] == 200
+    saved = json.loads(core.config.path.read_text())
+    assert (saved["web"]["port"], saved["rgb"]["brightness"]) == (8080, 50)
+
+
 def test_patch_config_rejects_invalid(client, core):
     status, body = client.patch("/api/v1/config", {"rgb": {"style": "disco"}})
     assert status == 422

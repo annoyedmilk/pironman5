@@ -230,9 +230,6 @@ def load_config(path: Path | None = None) -> Config:
             data = json.loads(target.read_text())
         except (json.JSONDecodeError, OSError) as exc:
             raise ConfigError(f"failed to read config {target}: {exc}") from exc
-        log.info("loaded config from %s", target)
-    else:
-        log.info("no config at %s - using defaults", target)
     cfg = Config.from_dict(data)
     cfg.path = target
     return cfg

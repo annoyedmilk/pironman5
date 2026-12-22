@@ -93,6 +93,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.log_level:
         cfg.system.log_level = args.log_level
     setup_logging(cfg.system.log_level)
+    log.info("config file %s", cfg.path)
 
     # Write the defaults on the first run, so the config file always exists.
     if cfg.path and not cfg.path.exists():

@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from dataclasses import asdict
 from typing import Any
 
-from .config import Config
+from .config import Config, load_config
 from .hardware import FanDriver, OLEDDriver, RGBDriver
 from .history import HistoryStore
 from .logger import get_logger, setup_logging
@@ -121,7 +121,10 @@ class Core:
     def update_config(self, patch: dict[str, Any]) -> list[str]:
         """Validate patch, apply it to the running service and save it."""
         with self._update_lock:
-            cfg, touched = self.config.merged(patch)
+            # The CLI can change the file while the service runs, so the file is the base.
+            path = self.config.path
+            base = load_config(path) if path and path.exists() else self.config
+            cfg, touched = base.merged(patch)
             self.config = cfg
             self.rgb.apply(cfg.rgb)
             if "oled" in touched:
