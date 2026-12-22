@@ -304,10 +304,14 @@ const chart = { range: "1h", samples: [], index: null, anchor: 0, scales: [] };
 
 async function loadHistory() {
   if (document.hidden) return;
+  const range = chart.range;
+  let samples = chart.samples;
   $("chart").classList.add("loading");
   try {
-    chart.samples = (await api("GET", `/api/v1/history?range=${chart.range}`)).samples;
+    samples = (await api("GET", `/api/v1/history?range=${range}`)).samples;
   } catch (e) { /* keep the last data, the header shows the connection state */ }
+  if (range !== chart.range) return; // a newer request is active
+  chart.samples = samples;
   $("chart").classList.remove("loading");
   drawChart();
 }
