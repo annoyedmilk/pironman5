@@ -37,8 +37,8 @@ def _scaled(color: Color, k: float) -> Color:
 
 def _rgb(value: str, cfg: RGBConfig) -> Color:
     """A hex color at the configured brightness."""
-    v = value.strip().lstrip("#")
-    return _scaled((int(v[0:2], 16), int(v[2:4], 16), int(v[4:6], 16)), cfg.brightness / 100)
+    r, g, b = bytes.fromhex(value[1:])
+    return _scaled((r, g, b), cfg.brightness / 100)
 
 
 def _hue(hue: float, cfg: RGBConfig) -> Color:

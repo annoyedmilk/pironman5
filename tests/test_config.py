@@ -74,6 +74,12 @@ def test_default_path_is_the_file_of_the_installed_service(tmp_path, monkeypatch
     assert default_config_path().as_posix() == "/other.json"
 
 
+def test_colors_get_the_form_that_the_browser_needs():
+    cfg = Config.from_dict({"rgb": {"color": "ff0000", "colors": [" 00ff00 "]}})
+    assert cfg.rgb.color == "#ff0000"
+    assert cfg.rgb.colors == ["#00ff00"] + ["#ff0000"] * 3
+
+
 def test_per_led_colors_normalized_to_led_count():
     cfg = Config.from_dict({"rgb": {"sync": False, "colors": ["#ff0000"]}})
     assert len(cfg.rgb.colors) == cfg.rgb.led_count

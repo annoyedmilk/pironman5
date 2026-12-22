@@ -33,8 +33,12 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def _is_hex_color(value: Any) -> bool:
-    return isinstance(value, str) and re.fullmatch(r"#?[0-9a-fA-F]{6}", value.strip()) is not None
+def _hex_color(name: str, value: Any) -> str:
+    """The color as #rrggbb. The browser accepts no other form."""
+    match = re.fullmatch(r"#?([0-9a-fA-F]{6})", value.strip()) if isinstance(value, str) else None
+    if match is None:
+        raise ConfigError(f"{name} must be a hex color like #00ffff")
+    return f"#{match[1]}"
 
 
 def _typed(name: str, default: Any, value: Any) -> Any:
@@ -80,14 +84,10 @@ class RGBConfig:
         self.speed = int(_clamp(self.speed, 0, 100))
         if self.style not in RGB_STYLES:
             raise ConfigError(f"rgb.style must be one of {RGB_STYLES}")
-        if not _is_hex_color(self.color):
-            raise ConfigError("rgb.color must be a hex color like #00ffff")
+        self.color = _hex_color("rgb.color", self.color)
         # Exactly led_count entries: trim the excess, pad with the sync color.
-        colors = self.colors[: self.led_count]
-        colors += [self.color] * (self.led_count - len(colors))
-        if not all(_is_hex_color(c) for c in colors):
-            raise ConfigError("rgb.colors must be hex colors like #00ffff")
-        self.colors = colors
+        colors = [_hex_color("rgb.colors", c) for c in self.colors[: self.led_count]]
+        self.colors = colors + [self.color] * (self.led_count - len(colors))
 
 
 @dataclass
