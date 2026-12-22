@@ -1,137 +1,112 @@
 # Pironman 5
 
-A single-device service for the [Pironman 5 case](https://www.sunfounder.com/products/pironman-5-nvme-m-2-ssd-pcie-mini-pc-case-for-raspberry-pi-5)
-on a Raspberry Pi 5. It drives the on-board hardware, serves a live web
-dashboard, and keeps a lightweight metrics history, all from one Python package
-with one config file.
+Service and web dashboard for the
+[SunFounder Pironman 5 case](https://www.sunfounder.com/products/pironman-5-nvme-m-2-ssd-pcie-mini-pc-case-for-raspberry-pi-5)
+on a Raspberry Pi 5. It controls the LEDs, the display and the case fans, shows
+live metrics and keeps a history. One Python package, one config file, and
+`psutil` as the only dependency.
 
 ![Pironman 5 dashboard](webview.png)
 
-## Features
+## Install
 
-- **Live metrics** over a WebSocket: per-core and total CPU load, frequency,
-  temperature and core voltage; memory and swap; storage usage, NVMe temperature
-  and disk IO; network throughput, addresses and link speed; board power draw,
-  input and RTC-battery voltage, and throttle / under-voltage status; plus model,
-  kernel, uptime and load average.
-- **Hardware control** from the dashboard:
-  - WS2812 RGB strip with solid, breathing, flow, rainbow and hue-cycle effects,
-    synced across all LEDs or set per LED
-  - Case fans with off / on / above-temperature modes
-  - SSD1306 OLED status screen (temperature, CPU, memory, disk, power, fan
-    state, IP, under-voltage and throttle alerts) with brightness and a sleep
-    timeout
-  - Light and dark themes
-- **History** with configurable retention: the last hour in memory, one row per
-  minute in SQLite, charted with hover read-out in the UI.
-- **One config file**, validated, editable live from the dashboard or the CLI.
-  The dashboard always reflects the running hardware state.
-- **Mock mode** so the whole service and UI run on a laptop without any hardware.
-
-## Hardware
-
-| Subsystem     | Interface            | Notes                                       |
-|---------------|----------------------|---------------------------------------------|
-| OLED 0.96"    | I2C `0x3C` (bus 1)   | SSD1306 128x64                              |
-| RGB strip     | SPI `/dev/spidev0.0` | 4x WS2812B                                  |
-| Case fans     | GPIO pin 6           | on/off DC fans (no tachometer)              |
-| CPU tower fan | Pi fan header (sysfs)| 4-wire PWM, firmware-managed, RPM read-only |
-
-The CPU tower fan is controlled by the Pi 5 firmware thermal governor; this
-service only reports its speed. The power button keeps its firmware default
-behaviour and is not driven by this service.
-
-## Quick start
-
-### On the Raspberry Pi 5
+On Raspberry Pi OS, 64-bit, Bookworm or later:
 
 ```bash
 git clone https://github.com/annoyedmilk/pironman5.git
 cd pironman5
 sudo ./deploy/install.sh
+sudo reboot
 ```
 
-The installer creates a dedicated `pironman5` service user, installs the package
-into a virtualenv under `/opt/pironman5`, enables SPI, I2C and the IR receiver,
-installs the systemd units, and starts the service. It also sets
-`POWER_OFF_ON_HALT=1` in the bootloader config, unless the option is already
-set, so the case fans stop when the Pi is shut down. Open
-`http://<your-pi>:34001` for the dashboard. Reboot so the overlays and the
-bootloader config take effect.
+To update, run `git pull` and then the installer again. The installer:
 
-### On a development machine (no hardware)
+- Enables SPI, I2C and the IR receiver in `config.txt`.
+- Sets `POWER_OFF_ON_HALT=1` in the bootloader config, unless the option is
+  already set, so the case fans stop when the Pi is off.
+- Installs the package with [uv](https://docs.astral.sh/uv/), which it downloads
+  if it is absent.
+- Installs and starts two systemd units. `pironman5` is the service.
+  `pironman5-sdslot` releases an empty SD card slot, which delays a shutdown
+  otherwise.
+
+## Dashboard and port
+
+The dashboard is on `http://<address of the Pi>:34001`. To use a different port:
 
 ```bash
-uv venv
-uv pip install -e ".[dev]"
-uv run pironman5 run --mock
+sudo pironman5 config --set web.port 8080
+sudo systemctl restart pironman5
 ```
 
-Then open `http://localhost:34001`. Mock mode keeps full driver behaviour and
-state but performs no real IO, so the dashboard, RGB effects preview and OLED
-preview all work.
+`web.host` is the listen address. The default `0.0.0.0` is all interfaces. The
+dashboard has no login, so do not make it available from the internet.
 
-## CLI
+## Files
 
-```bash
-pironman5 run [--mock] [--config PATH]     # start the service
-pironman5 status                           # print a metrics snapshot as JSON
-pironman5 config                           # print the current config
-pironman5 config --set rgb.color '#ff0000' # set a value and save
-pironman5 version
-```
+| Path                         | Content                                  |
+|------------------------------|------------------------------------------|
+| `/etc/pironman5/config.json` | configuration, with `web.port`           |
+| `/var/lib/pironman5`         | metrics history (SQLite)                 |
+| `/opt/pironman5/venv`        | the installed package                    |
+| `/usr/local/bin/pironman5`   | link to the CLI                          |
+
+For the log, use `journalctl -u pironman5`.
 
 ## Configuration
 
-Config is a single JSON file. By default it lives at
-`~/.config/pironman5/config.json`; the service unit points it at
-`/etc/pironman5/config.json`. Override with `--config` or the
-`PIRONMAN5_CONFIG` environment variable.
+Most settings are in the dashboard and apply immediately. All of them are in
+the config file, and the CLI can set them:
 
-The history database `history.db` is next to the config file. The service
-keeps it in its systemd state directory, `/var/lib/pironman5`.
+```bash
+pironman5 config                                # show the config
+sudo pironman5 config --set rgb.color '#ff0000' # change a value
+sudo systemctl restart pironman5                # apply a change of the CLI
+```
 
-Sections: `system`, `rgb`, `fan`, `oled`, `history`, `web`. Every value is
-validated and clamped on load and on every change, so a bad edit cannot break
-the service. Changes made through the dashboard are applied to the running
-hardware immediately and persisted. `fan.gpio_pin`, `history.db_path`,
-`web.host` and `web.port` can be set only with the CLI or in the file.
+| Section   | Keys                                                                                    |
+|-----------|-----------------------------------------------------------------------------------------|
+| `system`  | `temperature_unit`, `data_interval`, `log_level`                                        |
+| `rgb`     | `enable`, `led_count`, `sync`, `color`, `colors`, `brightness`, `speed`, `style`        |
+| `fan`     | `mode` (`off`, `on`, `auto`), `on_temp`, `gpio_pin`                                     |
+| `oled`    | `enable`, `rotation`, `sleep_timeout`, `brightness`                                     |
+| `history` | `enable`, `retention_days`, `db_path`                                                   |
+| `web`     | `enable`, `host`, `port`                                                                |
+
+Only the CLI or the file can change `fan.gpio_pin`, `history.db_path`,
+`web.host` and `web.port`. `--config PATH` or `PIRONMAN5_CONFIG` selects a
+different file.
+
+## Hardware
+
+| Part          | Interface                | Notes                                     |
+|---------------|--------------------------|-------------------------------------------|
+| LEDs          | SPI, `/dev/spidev0.0`    | 4 WS2812B                                 |
+| Display       | I2C, `/dev/i2c-1`, `0x3C`| SSD1306, 128x64                           |
+| Case fans     | GPIO 6                   | on or off, no speed signal                |
+| CPU fan       | fan header of the Pi     | the firmware controls it, read only       |
+| IR receiver   | GPIO 13                  | enabled for the OS, not used by the service |
 
 ## HTTP API
 
-All endpoints are under `/api/v1`:
-
-| Method | Path                      | Purpose                              |
-|--------|---------------------------|--------------------------------------|
-| GET    | `/status`                 | one-shot metrics and hardware state  |
-| WS     | `/stream`                 | live metrics frames                  |
-| GET    | `/history?range=1h`       | history samples for charts           |
-| GET    | `/config`                 | current config                       |
-| PATCH  | `/config`                 | merge, validate and apply a change   |
+| Method | Path                       | Purpose                             |
+|--------|----------------------------|-------------------------------------|
+| GET    | `/api/v1/status`           | metrics and hardware state          |
+| WS     | `/api/v1/stream`           | live metrics                        |
+| GET    | `/api/v1/history?range=1h` | history: 10m, 1h, 6h, 24h, 7d, 30d  |
+| GET    | `/api/v1/config`           | current config                      |
+| PATCH  | `/api/v1/config`           | change the config                   |
 
 ## Development
 
+Mock mode needs no hardware and runs on any Linux or macOS computer:
+
 ```bash
-uv pip install -e ".[dev]"
-uv run pytest   # full suite runs in mock mode, no hardware required
-uv run ruff check .
-```
-
-## Project layout
-
-```
-pironman5/
-  cli.py            command-line entry point
-  config.py         dataclass schema, validation and JSON persistence
-  core.py           orchestrator: metrics loop, workers, live config, broadcast
-  metrics/          system metrics collection
-  history/          SQLite time-series store
-  hardware/         fan, rgb, oled, gpio (each with a mock fallback)
-  web/              HTTP and WebSocket server (standard library), REST API, static dashboard
-deploy/             systemd units, installer
-tests/              pytest suite
+uv run pironman5 run --mock
+uv run pytest
+uv run ruff check
 ```
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)
