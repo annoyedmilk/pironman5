@@ -4,10 +4,11 @@
 # and Ubuntu (24.04 or later).
 # Run from a checkout of this repository: sudo ./deploy/install.sh
 #
-# It creates a dedicated service user, installs the locked packages into a
-# virtualenv under /opt/pironman5, links the CLI into /usr/local/bin, installs
-# the systemd units, sets POWER_OFF_ON_HALT=1 in the bootloader config, then
-# enables the service. If uv is absent, its upstream install script is
+# It enables the buses and the IR receiver in config.txt, sets POWER_OFF_ON_HALT=1
+# in the bootloader config, creates a dedicated service user, adds a udev rule for
+# vcgencmd where the OS has none, installs the locked packages into a virtualenv
+# under /opt/pironman5, links the CLI into /usr/local/bin, installs the systemd
+# units, then enables the service. If uv is absent, its upstream install script is
 # downloaded and run.
 
 set -euo pipefail
@@ -25,6 +26,8 @@ fi
 
 echo "==> Enabling SPI, I2C and the IR receiver in config.txt"
 CONFIG_TXT=/boot/firmware/config.txt
+# Versions before 0.3.0 added an overlay that is not used any more.
+sed -i '/^dtoverlay=sunfounder-pironman5$/d' "$CONFIG_TXT"
 # The IR receiver of the case is on GPIO 13.
 IR_OVERLAY="dtoverlay=gpio-ir,gpio_pin=13"
 MISSING=()

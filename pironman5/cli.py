@@ -13,7 +13,7 @@ from . import __version__
 from .config import ConfigError, WebConfig, load_config
 from .core import Core
 from .logger import get_logger, setup_logging
-from .metrics import snapshot
+from .metrics import MockBoard, PiBoard, snapshot
 from .web import Server
 
 log = get_logger("cli")
@@ -68,7 +68,7 @@ def cmd_version(args: argparse.Namespace) -> int:
 
 
 def cmd_status(args: argparse.Namespace) -> int:
-    print(json.dumps(snapshot(), indent=2, default=str))
+    print(json.dumps(snapshot(MockBoard() if args.mock else PiBoard()), indent=2, default=str))
     return 0
 
 
@@ -136,7 +136,3 @@ def main(argv: list[str] | None = None) -> int:
     except (ConfigError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main())

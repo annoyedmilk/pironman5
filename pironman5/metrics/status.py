@@ -10,7 +10,7 @@ from typing import Any
 
 import psutil
 
-from .board import Interface, PiBoard
+from .board import Interface
 
 SLOW_INTERVAL = 10.0  # seconds between reads of slow-changing values
 
@@ -167,6 +167,6 @@ class Sampler:
         }
 
 
-def snapshot() -> dict[str, Any]:
+def snapshot(board: Any) -> dict[str, Any]:
     """One metrics frame. Throughput values are zero on a first read."""
-    return asdict(Sampler(PiBoard()).read())
+    return asdict(Sampler(board).read())

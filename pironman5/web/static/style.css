@@ -208,8 +208,13 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px; transition: o
 .tip span { color: var(--text-2); }
 
 /* case: display copy and LEDs */
-.oled { background: #000; border-radius: 8px; padding: 6px; margin: 0 auto 4px; max-width: 244px; line-height: 0; }
+.oled { position: relative; background: #000; border-radius: 8px; padding: 6px; margin: 0 auto 4px; max-width: 244px; line-height: 0; }
 .oled-canvas { width: 100%; image-rendering: pixelated; transition: opacity .3s; }
+.oled-state {
+  position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; padding: 6px 12px;
+  font: inherit; font-size: 12.5px; line-height: 1.4; color: #f0efec; background: #262624; border: 1px solid #383835; border-radius: 8px; cursor: pointer;
+}
+.oled-state:disabled { border-color: transparent; background: none; cursor: default; }
 .leds { display: inline-flex; gap: 8px; vertical-align: middle; }
 .leds i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--axis); }
 .preview { display: flex; justify-content: center; padding: 14px; margin-bottom: 6px; border-radius: 10px; background: var(--raised); }

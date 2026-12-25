@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from pironman5.config import Config, FanConfig, RGBConfig
-from pironman5.hardware import gpio
+from pironman5.hardware import gpio, oled
 from pironman5.hardware.fan import decide
 from pironman5.hardware.oled import HEIGHT, WIDTH, OLEDDriver, draw
 from pironman5.hardware.rgb import BLACK, EFFECTS, RGBDriver, encode, frame
@@ -160,9 +160,15 @@ def test_oled_status_line():
 class _Panel:
     def __init__(self):
         self.calls = []
+        self.broken = False
 
     def __getattr__(self, name):
-        return lambda *args: self.calls.append((name, *args))
+        return lambda *args: self._call(name, *args)
+
+    def _call(self, *call):
+        if self.broken:
+            raise OSError(121, "Remote I/O error")
+        self.calls.append(call)
 
 
 def test_oled_sends_only_changed_columns():
@@ -191,6 +197,24 @@ def test_oled_brightness_sets_the_contrast_once():
         ("contrast", 104),
         ("contrast", 0),
     ]
+
+
+def test_oled_error_is_logged_once_and_the_panel_starts_again(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(oled.log, "warning", lambda *args: warnings.append(args))
+    cfg = Config().validate()
+    driver = OLEDDriver(mock=True)
+    driver._panel = panel = _Panel()
+    driver.flush(cfg, driver.draw(cfg, SAMPLE, False))
+    first = panel.calls[:]
+    panel.broken = True
+    for _ in range(3):
+        driver.flush(cfg, driver.draw(cfg, replace(SAMPLE, cpu_percent=99), False))
+    assert len(warnings) == 1
+    panel.broken = False
+    panel.calls.clear()
+    driver.flush(cfg, driver.draw(cfg, SAMPLE, False))
+    assert panel.calls == [("init",), *first]
 
 
 def test_oled_sleeps_by_default():

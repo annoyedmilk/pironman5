@@ -140,6 +140,9 @@ class Panel:
     def __init__(self) -> None:
         self._bus = FileIO("/dev/i2c-1", "r+")
         ioctl(self._bus, _I2C_SLAVE, ADDR)
+        self.init()
+
+    def init(self) -> None:
         self._cmd(*_INIT)
 
     def _cmd(self, *commands: int) -> None:
@@ -165,6 +168,9 @@ class Panel:
 
 
 class NullPanel:
+    def init(self) -> None:
+        pass
+
     def power(self, on: bool) -> None:
         pass
 
@@ -211,6 +217,11 @@ class OLEDDriver:
         self.preview: dict[str, Any] = {"awake": True, "fb": _encode(self._canvas)}
         self._panel = open_panel(mock)
         self._wake_at = time.monotonic()
+        self._lost = False  # the last transfer failed
+        self._forget()
+
+    def _forget(self) -> None:
+        """The state of the panel is not known, so the next update sends all of it."""
         self._awake: bool | None = None
         self._rotation: int | None = None
         self._brightness: int | None = None
@@ -228,7 +239,22 @@ class OLEDDriver:
         return awake
 
     def flush(self, cfg: Config, awake: bool) -> None:
-        """Bring the panel to the state of the last draw()."""
+        """Bring the panel to the state of the last draw(). After an error the next call starts again."""
+        try:
+            if self._lost:
+                self._panel.init()
+                self._forget()
+            self._update(cfg, awake)
+        except OSError as exc:
+            if not self._lost:
+                log.warning("OLED does not answer (%s) - trying again", exc)
+            self._lost = True
+        else:
+            if self._lost:
+                log.info("OLED answers again")
+            self._lost = False
+
+    def _update(self, cfg: Config, awake: bool) -> None:
         if awake != self._awake:
             self._panel.power(awake)
             self._awake = awake

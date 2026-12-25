@@ -1,4 +1,4 @@
-"""Metrics history: the last hour in RAM, one averaged row per minute in SQLite."""
+"""Metrics history: the last samples in RAM, one averaged row per minute in SQLite."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from ..logger import get_logger
 log = get_logger("history")
 
 SERIES = ("cpu_percent", "cpu_temperature", "memory_percent", "disk_percent")
-RING_SIZE = 3600  # samples kept in RAM
+RING_SIZE = 3600  # samples kept in RAM, one hour at the default interval
 ROW_SECONDS = 60  # time span of one row on disk
 
 _COLUMNS = ", ".join(SERIES)
@@ -81,7 +81,7 @@ class HistoryStore:
             with self._conn:
                 self._conn.execute(_INSERT, row)
                 self._conn.execute("DELETE FROM samples WHERE ts < ?", (oldest,))
-        except sqlite3.Error as exc:  # for example a full disk, the next minute tries again
+        except sqlite3.Error as exc:  # for example a full disk, only this minute is lost
             log.warning("cannot write the history: %s", exc)
 
     def query(self, range_seconds: float, max_points: int = 360) -> list[dict[str, Any]]:

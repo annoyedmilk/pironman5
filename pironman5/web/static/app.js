@@ -2,7 +2,6 @@
 
 const $ = (id) => document.getElementById(id);
 const NA = "n/a";
-const SVG = "http://www.w3.org/2000/svg";
 
 // Seconds of each history range, and the series of each plot.
 const RANGES = { "10m": 600, "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000 };
@@ -201,6 +200,12 @@ let oledShown = null;
 function renderOled(preview) {
   // A dim panel is still readable, so the copy never goes below 30 % opacity.
   const opacity = preview.awake ? 0.3 + (0.7 * cfg.oled.brightness) / 100 : 0.15;
+  const off = !cfg.oled.enable;
+  for (const button of document.querySelectorAll(".oled-state")) {
+    button.hidden = preview.awake;
+    button.disabled = off;
+    set(button, off ? "Display off" : "Sleeping · Wake");
+  }
   const key = preview.fb + opacity;
   if (key === oledShown) return;
   oledShown = key;
@@ -572,6 +577,10 @@ function toggleTheme() {
 
 addEventListener("hashchange", showView);
 $("theme-toggle").addEventListener("click", toggleTheme);
+// Any change of a display setting wakes the panel, also one to the same value.
+for (const button of document.querySelectorAll(".oled-state")) {
+  button.addEventListener("click", () => patch("oled.enable", true, 0));
+}
 wireControls();
 wireChart();
 showView();

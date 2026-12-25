@@ -25,6 +25,7 @@ To update, run `git pull` and then the installer again. The installer:
 - Enables SPI, I2C and the IR receiver in `config.txt`.
 - Sets `POWER_OFF_ON_HALT=1` in the bootloader config, unless the option is
   already set, so the case fans stop when the Pi is off.
+- Gives the service access to the power reading on Ubuntu, with a udev rule.
 - Installs the package with [uv](https://docs.astral.sh/uv/), which it downloads
   if it is absent.
 - Installs and starts two systemd units. `pironman5` is the service.
@@ -42,6 +43,21 @@ sudo systemctl restart pironman5
 
 `web.host` is the listen address. The default `0.0.0.0` is all interfaces. The
 dashboard has no login, so do not make it available from the internet.
+
+## Uninstall
+
+```bash
+sudo systemctl disable --now pironman5 pironman5-sdslot
+sudo rm -rf /opt/pironman5 /usr/local/bin/pironman5 \
+    /etc/systemd/system/pironman5.service /etc/systemd/system/pironman5-sdslot.service \
+    /etc/udev/rules.d/05-pironman5.rules /etc/modules-load.d/pironman5.conf
+sudo systemctl daemon-reload
+sudo userdel pironman5
+sudo rm -rf /etc/pironman5 /var/lib/pironman5   # the settings and the history
+```
+
+The changes in `config.txt` and in the bootloader config stay. After a reboot
+the case fans run all the time, because no service controls them.
 
 ## Files
 
@@ -75,8 +91,8 @@ sudo systemctl restart pironman5                # apply a change of the CLI
 | `web`     | `enable`, `host`, `port`                                                                |
 
 The display goes off after 5 minutes, because an OLED that is always on burns
-in. A change of a display setting in the dashboard turns it on again, and so
-does a restart of the service. `oled.sleep_timeout` is the time in seconds, and
+in. The button on the copy of the display in the dashboard wakes it, and so does
+a change of a display setting. `oled.sleep_timeout` is the time in seconds, and
 0 keeps the display on. An update does not change the values in an existing
 config file.
 

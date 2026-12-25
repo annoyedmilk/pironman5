@@ -7,7 +7,8 @@ Wants=network-online.target
 Type=simple
 User=pironman5
 Group=pironman5
-# The installer adds the user to the groups of the devices, and to video for vcgencmd.
+# The installer adds the user to the groups of the devices. For vcgencmd that is video, or a udev rule
+# where the OS has none.
 # The history database is in /var/lib/pironman5. systemd creates it for the service user.
 StateDirectory=pironman5
 # For a web.port below 1024.

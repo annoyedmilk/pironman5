@@ -157,7 +157,7 @@
 
   <article class="card span-3">
     <h2>Case</h2>
-    <div class="oled"><canvas class="oled-canvas" width="128" height="64" aria-label="Copy of the display on the case"></canvas></div>
+    <div class="oled"><canvas class="oled-canvas" width="128" height="64" aria-label="Copy of the display on the case"></canvas><button class="oled-state" type="button" hidden></button></div>
     <dl class="rows">
       <div><dt>Lighting</dt><dd><span class="leds"></span></dd></div>
       <div><dt>Case fans</dt><dd id="case-fan">n/a</dd></div>
@@ -208,7 +208,7 @@
       <h2><label for="oled-enable">Display</label></h2>
       <input class="switch" type="checkbox" id="oled-enable" data-cfg="oled.enable">
     </div>
-    <div class="preview"><div class="oled"><canvas class="oled-canvas" width="128" height="64" aria-label="Copy of the display on the case"></canvas></div></div>
+    <div class="preview"><div class="oled"><canvas class="oled-canvas" width="128" height="64" aria-label="Copy of the display on the case"></canvas><button class="oled-state" type="button" hidden></button></div></div>
     <div class="field">
       <span class="label" id="l-rot">Rotation</span>
       <div class="seg" role="radiogroup" aria-labelledby="l-rot">

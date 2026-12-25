@@ -1,3 +1,4 @@
+import json
 import logging
 import socket
 
@@ -46,3 +47,17 @@ def test_cli_reports_a_file_that_it_cannot_write(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(Config, "save", _fail)
     assert main(["config", "--config", str(tmp_path / "c.json"), "--set", "web.port", "80"]) == 2
     assert "read-only" in capsys.readouterr().err
+
+
+def test_status_with_mock_reads_no_hardware(capsys):
+    assert main(["status", "--mock"]) == 0
+    assert "(mock)" in json.loads(capsys.readouterr().out)["model"]
+
+
+def test_setting_enable_again_wakes_the_display(core):
+    core.oled._wake_at -= core.config.oled.sleep_timeout + 1
+    core.tick()
+    assert core.status_frame()["oled_preview"]["awake"] is False
+    core.update_config({"oled": {"enable": True}})
+    core.tick()
+    assert core.status_frame()["oled_preview"]["awake"] is True
