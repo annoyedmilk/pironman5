@@ -108,8 +108,9 @@ class FanConfig:
 class OLEDConfig:
     enable: bool = True
     rotation: int = 0  # 0 or 180
-    sleep_timeout: int = 0  # seconds, 0 keeps the panel on
-    brightness: int = 100  # 0-100
+    # A panel that is always on burns in, so these defaults let it sleep and keep it dim.
+    sleep_timeout: int = 300  # seconds, 0 keeps the panel on
+    brightness: int = 50  # 0-100
 
     def validate(self) -> None:
         if self.rotation not in OLED_ROTATIONS:

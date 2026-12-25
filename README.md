@@ -74,6 +74,12 @@ sudo systemctl restart pironman5                # apply a change of the CLI
 | `history` | `enable`, `retention_days`, `db_path`                                                   |
 | `web`     | `enable`, `host`, `port`                                                                |
 
+The display goes off after 5 minutes, because an OLED that is always on burns
+in. A change of a display setting in the dashboard turns it on again, and so
+does a restart of the service. `oled.sleep_timeout` is the time in seconds, and
+0 keeps the display on. An update does not change the values in an existing
+config file.
+
 Only the CLI or the file can change `fan.gpio_pin`, `history.db_path`,
 `web.host` and `web.port`. `--config PATH` or `PIRONMAN5_CONFIG` selects a
 different file.

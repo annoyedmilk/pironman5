@@ -193,6 +193,14 @@ def test_oled_brightness_sets_the_contrast_once():
     ]
 
 
+def test_oled_sleeps_by_default():
+    cfg = Config().validate()
+    driver = OLEDDriver(mock=True)
+    assert driver.draw(cfg, SAMPLE, False) is True
+    driver._wake_at -= cfg.oled.sleep_timeout + 1
+    assert driver.draw(cfg, SAMPLE, False) is False
+
+
 def test_oled_sleeps_and_wakes():
     cfg = Config().merged({"oled": {"sleep_timeout": 5}})[0]
     driver = OLEDDriver(mock=True)
