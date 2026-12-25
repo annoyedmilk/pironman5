@@ -10,7 +10,7 @@ live metrics and keeps a history. One Python package, one config file, and
 
 ## Install
 
-On Raspberry Pi OS, 64-bit, Bookworm or later:
+On Raspberry Pi OS, 64-bit, Bookworm or later, or on Ubuntu 24.04 or later:
 
 ```bash
 sudo apt install git curl

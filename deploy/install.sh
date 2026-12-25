@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Installer for the Pironman 5 service on Raspberry Pi OS (64-bit, Bookworm or later).
+# Installer for the Pironman 5 service on Raspberry Pi OS (64-bit, Bookworm or later)
+# and Ubuntu (24.04 or later).
 # Run from a checkout of this repository: sudo ./deploy/install.sh
 #
 # It creates a dedicated service user, installs the locked packages into a
@@ -55,6 +56,16 @@ id -u "$SERVICE_USER" &>/dev/null || useradd --system --no-create-home --shell /
 for grp in spi i2c gpio video dialout; do
     getent group "$grp" >/dev/null && usermod -aG "$grp" "$SERVICE_USER" || true
 done
+# vcgencmd reads the power and the warnings through this device. Ubuntu has no rule for it, so only root can
+# open it. Give it to the service only: /dev/vcio can also write the OTP memory. A rule of the OS comes later
+# and wins.
+VCIO=/dev/vcio
+[[ -c /dev/vcio_gencmd ]] && VCIO=/dev/vcio_gencmd  # newer kernels, for vcgencmd only
+if [[ -c $VCIO ]] && ! runuser -u "$SERVICE_USER" -- test -w "$VCIO"; then
+    echo "KERNEL==\"${VCIO##*/}\", GROUP=\"$SERVICE_USER\", MODE=\"0660\"" > /etc/udev/rules.d/05-pironman5.rules
+    { udevadm control --reload && udevadm trigger --settle "$VCIO"; } \
+        || echo "    cannot apply the rule for $VCIO, reboot to see the power" >&2
+fi
 
 echo "==> Ensuring uv is available"
 # sudo does not put ~/.local/bin on PATH, so also look where the uv installer puts it.
