@@ -1,6 +1,7 @@
 import sqlite3
 import time
 from contextlib import closing
+from dataclasses import replace
 
 from pironman5.history import HistoryStore
 from pironman5.metrics import Sample
@@ -63,6 +64,33 @@ def test_retention_removes_old_rows(tmp_path):
     store.add(_sample(now - 120), retention_days=1)
     store.add(_sample(now), retention_days=1)
     assert len(_rows(tmp_path / "h.db")) == 1
+    store.close()
+
+
+def test_a_file_of_an_old_version_gets_the_new_columns(tmp_path):
+    now = time.time()
+    with closing(sqlite3.connect(tmp_path / "h.db")) as conn:
+        names = "cpu_percent REAL, cpu_temperature REAL, memory_percent REAL, disk_percent REAL"
+        conn.execute(f"CREATE TABLE samples (ts REAL NOT NULL PRIMARY KEY, {names})")
+        conn.execute("INSERT INTO samples VALUES (?, 1, 2, 3, 4)", (now - 300,))
+        conn.commit()
+    store = HistoryStore(tmp_path / "h.db")
+    store.add(replace(_sample(now), power_watts=3.0))
+    old, new = store.query(range_seconds=3600)
+    assert (old["cpu_percent"], old["power_watts"], old["undervoltage"]) == (1, None, None)
+    assert new["power_watts"] == 3.0
+    store.close()
+
+
+def test_a_short_event_stays_visible_in_a_long_range(tmp_path):
+    store = HistoryStore(tmp_path / "h.db")
+    start = time.time() // 60 * 60 - 7200
+    for i in range(180):
+        store.add(replace(_sample(start + i), events=["undervoltage"] if i == 70 else []))
+    store.close()
+    store = HistoryStore(tmp_path / "h.db")
+    hit = [s for s in store.query(range_seconds=30 * 86400) if s["undervoltage"]]
+    assert len(hit) == 1 and not hit[0]["throttled"]
     store.close()
 
 

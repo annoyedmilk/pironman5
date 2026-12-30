@@ -19,6 +19,7 @@ _THERMAL = "/sys/class/thermal/thermal_zone0/temp"
 _FAN_HWMON = "/sys/devices/platform/cooling_fan/hwmon"
 _NET = "/sys/class/net"
 _BOOTLOADER = "/proc/device-tree/chosen/bootloader/build-timestamp"
+_SUPPLY = "/proc/device-tree/chosen/power/max_current"  # mA that the power supply offers
 _SIOCGIWRATE = 0x8B21  # wireless extensions ioctl: bit rate
 
 
@@ -112,13 +113,13 @@ def _nvme_temperature() -> float | None:
     return None
 
 
-def _bootloader_date() -> str | None:
-    """Build date of the bootloader in the EEPROM."""
+def _tree_number(path: str) -> int:
+    """A number of the device tree, 0 when it is absent."""
     try:
-        with open(_BOOTLOADER, "rb") as f:
-            return time.strftime("%Y-%m-%d", time.gmtime(int.from_bytes(f.read(4), "big")))
+        with open(path, "rb") as f:
+            return int.from_bytes(f.read(4), "big")
     except OSError:
-        return None
+        return 0
 
 
 def _signal(name: str) -> int | None:
@@ -160,7 +161,9 @@ def _interface(name: str, addrs: dict[str, Any]) -> Interface:
 class PiBoard:
     def __init__(self) -> None:
         self.model = (_read("/proc/device-tree/model") or "").replace("\x00", "").strip() or None
-        self.firmware = _bootloader_date()
+        built = _tree_number(_BOOTLOADER)
+        self.firmware = time.strftime("%Y-%m-%d", time.gmtime(built)) if built else None
+        self.supply_amps = _tree_number(_SUPPLY) / 1000 or None
         self._fan_dir: str | None = None
 
     def temperature(self) -> float | None:
@@ -195,14 +198,18 @@ class PiBoard:
         addrs = psutil.net_if_addrs()
         return [_interface(name, addrs) for name in names]
 
+    def throttle(self) -> dict[str, str] | None:
+        return _throttle()
+
+    def power(self) -> dict[str, float | None]:
+        return _power()
+
     def slow(self) -> dict[str, Any]:
-        """Sample fields that start a process. Read these at a low rate."""
+        """Sample fields that change slowly."""
         return {
             "gpu_temperature": _gpu_temperature(),
             "cpu_voltage": _core_voltage(),
             "nvme_temperature": _nvme_temperature(),
-            "throttle": _throttle(),
-            **_power(),
         }
 
 
@@ -211,6 +218,7 @@ class MockBoard:
 
     model = "Raspberry Pi 5 Model B (mock)"
     firmware = "2025-01-01"
+    supply_amps = 5.0
 
     def _load(self) -> float:
         return min(1.0, os.getloadavg()[0] / (os.cpu_count() or 1))
@@ -229,13 +237,12 @@ class MockBoard:
         flow = round(2e6 * self._load())
         return [Interface("eth0", mac="d8:3a:dd:00:00:01"), replace(wifi, download=flow, upload=flow // 8)]
 
+    def throttle(self) -> dict[str, str] | None:
+        return dict.fromkeys(("undervoltage", "freq_capped", "throttled", "soft_temp"), "ok")
+
+    def power(self) -> dict[str, float | None]:
+        watts = round(3.2 + 6 * self._load(), 2)
+        return {"power_watts": watts, "input_voltage": 5.1, "battery_voltage": 3.05}
+
     def slow(self) -> dict[str, Any]:
-        return {
-            "gpu_temperature": self.temperature(),
-            "cpu_voltage": 0.88,
-            "nvme_temperature": 33.0,
-            "throttle": dict.fromkeys(("undervoltage", "freq_capped", "throttled", "soft_temp"), "ok"),
-            "power_watts": round(3.2 + 6 * self._load(), 2),
-            "input_voltage": 5.1,
-            "battery_voltage": 3.05,
-        }
+        return {"gpu_temperature": self.temperature(), "cpu_voltage": 0.88, "nvme_temperature": 33.0}

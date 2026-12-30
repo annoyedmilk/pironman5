@@ -13,6 +13,7 @@ import psutil
 from .board import Interface
 
 SLOW_INTERVAL = 10.0  # seconds between reads of slow-changing values
+BOOT_TIME = 60.0  # seconds
 
 
 @dataclass(frozen=True)
@@ -55,7 +56,9 @@ class Sample:
     power_watts: float | None = None
     input_voltage: float | None = None
     battery_voltage: float | None = None
+    supply_amps: float | None = None  # what the power supply offers
     throttle: dict[str, str] | None = None
+    events: list[str] = field(default_factory=list)  # the conditions of throttle since the last read
 
 
 def _route_ip() -> str | None:
@@ -66,6 +69,20 @@ def _route_ip() -> str | None:
             return s.getsockname()[0]
     except OSError:
         return None
+
+
+def _events(throttle: dict[str, str] | None, before: dict[str, str] | None, uptime: float) -> list[str]:
+    """Conditions that are active, or that came and went since the last read.
+
+    The time of an older one is not known, but in the first minute it belongs to the boot.
+    """
+    throttle = throttle or {}
+    before = {} if uptime < BOOT_TIME else before or throttle
+    return [
+        name
+        for name, state in throttle.items()
+        if state == "now" or (state == "past" and before.get(name, "ok") == "ok")
+    ]
 
 
 def _os_name() -> str:
@@ -84,6 +101,7 @@ class Sampler:
             os=_os_name(),
             kernel=platform.release(),
             firmware=board.firmware,
+            supply_amps=board.supply_amps,
             cpu_count=psutil.cpu_count(),
         )
         self._links: list[Interface] = []
@@ -105,13 +123,18 @@ class Sampler:
         swap = psutil.swap_memory()
         freq = psutil.cpu_freq()
         cores = psutil.cpu_percent(percpu=True)
+        uptime = time.time() - psutil.boot_time()
+        throttle = self.board.throttle()
         try:
             load_avg = [round(x, 2) for x in psutil.getloadavg()]
         except (OSError, AttributeError):
             load_avg = None
         return {
             "time": time.time(),
-            "uptime": time.time() - psutil.boot_time(),
+            "uptime": uptime,
+            "throttle": throttle,
+            "events": _events(throttle, self.sample.throttle, uptime),
+            **self.board.power(),  # as often as the events, to show the voltage of a dip
             "cpu_percent": round(sum(cores) / max(1, len(cores)), 1),
             "cpu_per_core": cores,
             "cpu_freq": round(freq.current, 1) if freq else None,

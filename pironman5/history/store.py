@@ -14,22 +14,26 @@ from ..logger import get_logger
 
 log = get_logger("history")
 
-SERIES = ("cpu_percent", "cpu_temperature", "memory_percent", "disk_percent")
+SERIES = (
+    "cpu_percent", "cpu_temperature", "memory_percent", "disk_percent", "power_watts", "input_voltage",
+)  # fmt: skip
+EVENTS = ("undervoltage", "freq_capped", "throttled", "soft_temp")  # stored as the part of the time, 0 to 1
+COLUMNS = SERIES + EVENTS
 RING_SIZE = 3600  # samples kept in RAM, one hour at the default interval
 ROW_SECONDS = 60  # time span of one row on disk
 
-_COLUMNS = ", ".join(SERIES)
+_COLUMNS = ", ".join(COLUMNS)
 _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS samples (ts REAL NOT NULL PRIMARY KEY, "
-    f"{', '.join(f'{name} REAL' for name in SERIES)})"
+    f"{', '.join(f'{name} REAL' for name in COLUMNS)})"
 )
-_INSERT = f"INSERT OR REPLACE INTO samples (ts, {_COLUMNS}) VALUES ({', '.join('?' * (len(SERIES) + 1))})"
+_INSERT = f"INSERT OR REPLACE INTO samples (ts, {_COLUMNS}) VALUES ({', '.join('?' * (len(COLUMNS) + 1))})"
 _SELECT = (
-    f"SELECT AVG(ts), {', '.join(f'AVG({name})' for name in SERIES)} FROM samples "
+    f"SELECT AVG(ts), {', '.join(f'AVG({name})' for name in COLUMNS)} FROM samples "
     "WHERE ts >= ? AND ts < ? GROUP BY CAST((ts - ?) / ? AS INTEGER) ORDER BY 1"
 )
 
-Row = tuple[Any, ...]  # (ts, *SERIES), a value is None when there is no reading
+Row = tuple[Any, ...]  # (ts, *COLUMNS), a value is None when there is no reading
 
 
 def _mean(rows: list[Row]) -> Row:
@@ -49,6 +53,10 @@ def _connect(path: Path) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute(_SCHEMA)
+        have = {column[1] for column in conn.execute("PRAGMA table_info(samples)")}
+        for name in COLUMNS:
+            if name not in have:  # a file of a version before 0.4.0
+                conn.execute(f"ALTER TABLE samples ADD COLUMN {name} REAL")
         conn.commit()
     except sqlite3.Error:
         conn.close()
@@ -67,7 +75,8 @@ class HistoryStore:
 
     def add(self, sample: Any, retention_days: int = 30) -> None:
         """Record one sample. Write a row to disk when its minute is complete."""
-        row = (sample.time, *(getattr(sample, name) for name in SERIES))
+        values = (getattr(sample, name) for name in SERIES)
+        row = (sample.time, *values, *(name in sample.events for name in EVENTS))
         with self._lock:
             if self._pending and row[0] // ROW_SECONDS != self._pending[0][0] // ROW_SECONDS:
                 self._flush(row[0] - retention_days * 86400)
@@ -97,7 +106,7 @@ class HistoryStore:
             return min(max_points - 1, int((row[0] - since) / width))
 
         points = [_mean(list(group)) for _, group in groupby(rows + recent, key=bucket)]
-        return [dict(zip(("time", *SERIES), point)) for point in points]
+        return [dict(zip(("time", *COLUMNS), point)) for point in points]
 
     def close(self) -> None:
         with self._lock:
