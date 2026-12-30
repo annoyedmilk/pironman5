@@ -1,0 +1,22 @@
+# Test a published release, then build the package and attach it.
+name: release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --frozen ruff check . deploy/deb/pironman5
+      - run: uv run --frozen ruff format --check . deploy/deb/pironman5
+      - run: shellcheck deploy/*.sh deploy/deb/p{re,ost}{inst,rm}
+      - run: uv run --frozen pytest -q
+      - run: test "v$(uv run --frozen pironman5 version)" = "$GITHUB_REF_NAME"
+      - run: deploy/build-deb.sh
+      - run: gh release upload "$GITHUB_REF_NAME" dist/pironman5.deb
+        env:
+          GH_TOKEN: ${{ github.token }}
