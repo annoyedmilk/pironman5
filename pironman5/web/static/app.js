@@ -6,13 +6,24 @@ const NA = "n/a";
 // Seconds of each history range, and the series of each plot.
 const RANGES = { "10m": 600, "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000 };
 const POINTS = 360;
+// A plot with steps fits its axis to the data. The others show 0 to 100 %.
 const PLOTS = [
-  { id: "plot-load", series: [["cpu_percent", "cpu", "CPU"], ["memory_percent", "mem", "Memory"]] },
-  { id: "plot-temp", series: [["cpu_temperature", "temp", "Temperature"]], area: true },
+  { id: "plot-load", series: [["cpu_percent", "cpu", "CPU"], ["memory_percent", "mem", "Memory"]], fmt: (v) => fmtPct(v) },
+  { id: "plot-temp", series: [["cpu_temperature", "temp", "CPU"]], fmt: (v) => fmtTemp(v, 1), steps: [5, 10, 20], unit: "°" },
+  { id: "plot-power", series: [["power_watts", "power", "Power"]], fmt: (v) => fmtWatt(v), steps: [1, 2, 5, 10], unit: " W" },
 ];
-const HEALTH = { ok: ["", "OK"], past: ["earlier", "Occurred since boot"], now: ["now", "Active now"] };
+const HEALTH = { ok: ["", "OK"], past: ["earlier", "Occurred since the start of the Pi"], now: ["now", "Active now"] };
+// The conditions that the firmware reports, the most likely cause first.
+const EVENTS = {
+  undervoltage: ["Low voltage", () => supply && supply < 5
+    ? `The supply offers ${supply} A of the recommended 5 A.` : "Check the power supply and its cable."],
+  soft_temp: ["Temperature limit", () => "The CPU is too hot. Check the fans."],
+  throttled: ["Throttling", () => "The CPU ran slower to protect the Pi."],
+  freq_capped: ["CPU speed limit", () => "The firmware limited the speed of the CPU."],
+};
 
 let cfg = null; // config of the last frame
+let supply = null; // A, what the power supply offers
 const trend = []; // recent values for the sparklines
 const TREND_SIZE = 120;
 
@@ -23,13 +34,14 @@ const toUnit = (c) => (tempUnit() === "F" ? (c * 9) / 5 + 32 : c);
 const fmtTemp = (c, digits = 0) => (c == null ? NA : `${toUnit(c).toFixed(digits)} °${tempUnit()}`);
 const fmtPct = (v) => (v == null ? NA : `${Math.round(v)} %`);
 const fmtVolt = (v) => (v == null ? NA : `${v.toFixed(2)} V`);
+const fmtWatt = (v) => (v == null ? NA : `${v.toFixed(1)} W`);
 const gb = (n) => (n / 2 ** 30).toFixed(1);
 
 function fmtRate(n) {
   const units = ["B/s", "kB/s", "MB/s", "GB/s"];
   let i = 0;
   for (n = n || 0; n >= 1024 && i < units.length - 1; i++) n /= 1024;
-  return `${n.toFixed(i ? 1 : 0)} ${units[i]}`;
+  return `${n.toFixed(i && n < 100 ? 1 : 0)} ${units[i]}`;
 }
 
 function fmtUptime(s) {
@@ -66,40 +78,42 @@ async function api(method, path, body) {
 
 function render(f) {
   cfg = f.config;
-  document.title = f.hostname ? `${f.hostname} · Pironman 5` : "Pironman 5";
+  supply = f.supply_amps;
+  document.title = f.hostname ? `${f.hostname} - Pironman 5` : "Pironman 5";
   set("hostname", f.hostname || "");
   $("mock-tag").hidden = !f.mock;
 
   set("cpu", Math.round(f.cpu_percent));
   const freq = f.cpu_freq ? `${(f.cpu_freq / 1000).toFixed(1)} GHz` : null;
-  const load = f.load_avg ? `load ${f.load_avg[0].toFixed(2)}` : null;
-  set("cpu-sub", [`${f.cpu_count || 0} cores`, freq, load].filter(Boolean).join(" · "));
+  set("cpu-sub", [`${f.cpu_count || 0} cores`, freq].filter(Boolean).join(", "));
+  set("cpu-load", f.load_avg ? `Load ${f.load_avg.map((v) => v.toFixed(2)).join("  ")}` : "Load n/a");
   renderCores(f.cpu_per_core);
 
   const t = f.cpu_temperature;
   set("temp", t == null ? NA : toUnit(t).toFixed(1));
   set("temp-unit", t == null ? "" : `°${tempUnit()}`);
-  set("temp-sub", `GPU ${fmtTemp(f.gpu_temperature)} · NVMe ${fmtTemp(f.nvme_temperature)}`);
+  set("temp-sub", `GPU ${fmtTemp(f.gpu_temperature)}, NVMe ${fmtTemp(f.nvme_temperature)}`);
   const fan = [f.cpu_fan_percent == null ? null : `${f.cpu_fan_percent} %`, f.cpu_fan_rpm == null ? null : `${f.cpu_fan_rpm} rpm`];
-  set("fan-sub", `CPU fan ${fan.filter(Boolean).join(" · ") || NA}`);
+  set("fan-sub", `CPU fan ${fan.filter(Boolean).join(", ") || NA}`);
 
   set("lg-cpu", fmtPct(f.cpu_percent));
   set("lg-mem", fmtPct(f.memory_percent));
   set("lg-temp", fmtTemp(t, 1));
+  set("lg-power", fmtWatt(f.power_watts));
 
   set("mem", Math.round(f.memory_percent));
   meter("mem-meter", f.memory_percent);
-  const swap = f.swap_total ? `swap ${gb(f.swap_used)} of ${gb(f.swap_total)} GB` : "no swap";
-  set("mem-sub", `${gb(f.memory_used)} of ${gb(f.memory_total)} GB · ${swap}`);
+  set("mem-sub", `${gb(f.memory_used)} of ${gb(f.memory_total)} GB`);
+  set("swap-sub", f.swap_total ? `Swap ${gb(f.swap_used)} of ${gb(f.swap_total)} GB` : "No swap");
 
   set("disk", Math.round(f.disk_percent));
   meter("disk-meter", f.disk_percent);
-  const io = f.disk_read == null ? "IO n/a" : `R ${fmtRate(f.disk_read)} · W ${fmtRate(f.disk_write)}`;
-  set("disk-sub", `${Math.round(f.disk_used / 2 ** 30)} of ${Math.round(f.disk_total / 2 ** 30)} GB · ${io}`);
+  set("disk-sub", `${Math.round(f.disk_used / 2 ** 30)} of ${Math.round(f.disk_total / 2 ** 30)} GB`);
+  set("io-sub", `Read ${fmtRate(f.disk_read)}, Write ${fmtRate(f.disk_write)}`);
 
   set("power", f.power_watts == null ? NA : f.power_watts.toFixed(1));
   set("power-unit", f.power_watts == null ? "" : "W");
-  set("input-v", fmtVolt(f.input_voltage));
+  set("input-v", [fmtVolt(f.input_voltage), supply && `${supply} A`].filter(Boolean).join(", "));
   set("core-v", fmtVolt(f.cpu_voltage));
   set("batt-v", f.battery_voltage < 0.5 && f.battery_voltage != null ? "None" : fmtVolt(f.battery_voltage));
   renderHealth(f.throttle || {});
@@ -112,7 +126,6 @@ function render(f) {
   set("sys-firmware", f.firmware || NA);
   set("sys-uptime", fmtUptime(f.uptime));
   set("sys-procs", f.processes);
-  set("sys-load", f.load_avg ? f.load_avg.map((v) => v.toFixed(2)).join("  ") : NA);
 
   set("case-fan", f.case_fan_on ? "On" : "Off");
   set("fan-state", `Fans are ${f.case_fan_on ? "on" : "off"} at ${fmtTemp(t, 1)}`);
@@ -166,7 +179,7 @@ function renderLinks(links) {
     set(part("kind"), link.wireless ? "Wi-Fi" : "Ethernet");
     set(part("name"), link.name);
     set(part("ip"), link.up ? link.ip || "No address" : "Not connected");
-    set(part("detail"), [signal, speed].filter(Boolean).join(" · ") || NA);
+    set(part("detail"), [signal, speed].filter(Boolean).join(", ") || NA);
     set(part("flow"), `↓ ${fmtRate(link.download)} ↑ ${fmtRate(link.upload)}`);
     set(part("mac"), link.mac || NA);
   });
@@ -177,7 +190,7 @@ function renderHealth(throttle) {
     const state = throttle[li.dataset.k];
     const [short, long] = HEALTH[state] || ["", "No data"];
     li.className = state || "";
-    li.title = long;
+    li.title = short ? `${long}. ${EVENTS[li.dataset.k][1]()}` : long;
     li.querySelector("use").setAttribute("href", `#i-${state || "none"}`);
     li.querySelector("em").textContent = short;
   }
@@ -204,7 +217,7 @@ function renderOled(preview) {
   for (const button of document.querySelectorAll(".oled-state")) {
     button.hidden = preview.awake;
     button.disabled = off;
-    set(button, off ? "Display off" : "Sleeping · Wake");
+    set(button, off ? "Display off" : "Wake display");
   }
   const key = preview.fb + opacity;
   if (key === oledShown) return;
@@ -347,13 +360,12 @@ function drawPlot(plot, t0, t1) {
   const m = { l: 44, r: 10, t: 8, b: 24 };
   const values = chart.samples.flatMap((s) => plot.series.map(([key]) => value(s, key))).filter((v) => v != null);
 
-  // The load plot is 0 to 100. The temperature plot fits its data.
-  let lo = 0, hi = 100, step = 50, suffix = " %";
-  if (plot.area) {
-    step = values.length && Math.max(...values) - Math.min(...values) > 30 ? 10 : 5;
-    lo = Math.floor(((values.length ? Math.min(...values) : 40) - 1) / step) * step;
-    hi = Math.max(lo + 2 * step, Math.ceil(((values.length ? Math.max(...values) : 50) + 1) / step) * step);
-    suffix = "°";
+  let lo = 0, hi = 100, step = 50;
+  if (plot.steps && values.length) {
+    const min = Math.min(...values), max = Math.max(...values);
+    step = plot.steps.find((s) => (max - min) / s <= 3) || plot.steps.at(-1);
+    lo = Math.floor(min / step) * step;
+    hi = Math.max(lo + 2 * step, Math.ceil(max / step) * step);
   }
   const x = (t) => m.l + ((t - t0) / (t1 - t0)) * (W - m.l - m.r);
   const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
@@ -361,11 +373,16 @@ function drawPlot(plot, t0, t1) {
   let out = "";
   for (let v = lo; v <= hi; v += step) {
     out += `<line class="grid-line" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/>`;
-    out += `<text class="tick" x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}${suffix}</text>`;
+    out += `<text class="tick" x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}${plot.unit || " %"}</text>`;
   }
   for (const [t, label] of timeTicks(t0, t1, Math.max(2, Math.floor(W / 110)))) {
     out += `<text class="tick" x="${x(t)}" y="${H - 6}" text-anchor="middle">${label}</text>`;
   }
+  // A band for each time at which the firmware reported a condition.
+  const wide = Math.max(3, (W - m.l - m.r) / POINTS);
+  const bands = chart.samples.filter((s) => eventsOf(s).length)
+    .map((s) => `<rect x="${x(s.time) - wide / 2}" y="${m.t}" width="${wide}" height="${H - m.t - m.b}"/>`);
+  out += `<g class="events">${bands.join("")}</g>`;
   // A line breaks where samples are missing.
   const gap = Math.max(150, (3 * (t1 - t0)) / POINTS);
   for (const [key, cls] of plot.series) {
@@ -374,12 +391,12 @@ function drawPlot(plot, t0, t1) {
       const v = value(s, key);
       if (v == null) continue;
       const fresh = last == null || s.time - last > gap;
-      if (fresh && runStart != null && plot.area) out += areaPath(d, runStart, x(last), y(lo), cls);
+      if (fresh && runStart != null && plot.steps) out += areaPath(d, runStart, x(last), y(lo), cls);
       if (fresh) runStart = d.length;
       d += `${fresh ? "M" : "L"}${x(s.time).toFixed(1)},${y(v).toFixed(1)}`;
       last = s.time;
     }
-    if (plot.area && runStart != null) out += areaPath(d, runStart, x(last), y(lo), cls);
+    if (plot.steps && runStart != null) out += areaPath(d, runStart, x(last), y(lo), cls);
     out += `<path class="line ${cls}" d="${d}"/>`;
   }
   if (!values.length) out += `<text class="empty" x="${(W + m.l) / 2}" y="${H / 2}" text-anchor="middle">No data in this range</text>`;
@@ -400,7 +417,25 @@ function drawChart() {
   if ($("overview").hidden) return;
   const t1 = Date.now() / 1000, t0 = t1 - RANGES[chart.range];
   chart.scales = PLOTS.map((plot) => drawPlot(plot, t0, t1));
+  explain();
   hover(chart.index);
+}
+
+const eventsOf = (sample) => Object.keys(EVENTS).filter((name) => sample[name]);
+
+// Say above the chart what happened in the range, when it was the last time, and why.
+function explain() {
+  const hits = chart.samples.filter((s) => eventsOf(s).length);
+  $("note").hidden = !hits.length;
+  if (!hits.length) return;
+  const names = Object.keys(EVENTS).filter((name) => hits.some((s) => s[name]));
+  const labels = names.map((name, i) => EVENTS[name][0].replace(/^[A-Z](?=[a-z])/, (c) => (i ? c.toLowerCase() : c)));
+  // A point of a long range covers up to 2 hours, so only its day is exact.
+  const [at, format] = RANGES[chart.range] > 86400
+    ? ["on", { month: "short", day: "numeric" }] : ["at", { hour: "2-digit", minute: "2-digit" }];
+  const when = new Date(hits.at(-1).time * 1000).toLocaleString([], format);
+  set("note-text", `${new Intl.ListFormat("en").format(labels)} ${at} ${when}. ${EVENTS[names[0]][1]()}`);
+  $("note").title = $("note-text").textContent;
 }
 
 function fmtTime(seconds) {
@@ -419,6 +454,12 @@ function hover(index, anchor = chart.anchor) {
   const tip = $("tip");
   tip.hidden = !sample;
   tip.replaceChildren();
+  const row = (cls, text, name) => {
+    const el = tip.appendChild(document.createElement("div"));
+    el.appendChild(document.createElement("i")).className = `key ${cls}`;
+    el.appendChild(document.createElement("b")).textContent = text;
+    el.appendChild(document.createElement("span")).textContent = name;
+  };
   if (sample) tip.appendChild(document.createElement("time")).textContent = fmtTime(sample.time);
   for (const { svg, x, y, plot } of chart.scales) {
     const cross = svg.querySelector(".cross"), dots = svg.querySelectorAll(".dot");
@@ -429,16 +470,15 @@ function hover(index, anchor = chart.anchor) {
       if (v == null) return;
       dots[i].setAttribute("cx", x(sample.time));
       dots[i].setAttribute("cy", y(v));
-      const row = tip.appendChild(document.createElement("div"));
-      row.appendChild(document.createElement("i")).className = `key ${cls}`;
-      row.appendChild(document.createElement("b")).textContent = plot.area ? fmtTemp(sample[key], 1) : fmtPct(v);
-      row.appendChild(document.createElement("span")).textContent = name;
+      row(cls, plot.fmt(sample[key]), name);
     });
     if (!sample) continue;
     cross.setAttribute("x1", x(sample.time));
     cross.setAttribute("x2", x(sample.time));
   }
   if (!sample) return;
+  if (sample.input_voltage != null) row("", fmtVolt(sample.input_voltage), "Input");
+  for (const name of eventsOf(sample)) row("warn", EVENTS[name][0], "");
   const { svg, x } = chart.scales[anchor], box = $("chart");
   const left = svg.getBoundingClientRect().left - box.getBoundingClientRect().left + x(sample.time) + 12;
   tip.style.left = `${Math.max(8, Math.min(box.clientWidth - tip.offsetWidth - 8, left))}px`;
@@ -480,6 +520,15 @@ function wireChart() {
 
 // ---- settings --------------------------------------------------------------
 
+// Parts of the page that have no effect with the current settings.
+const UNUSED = {
+  "rgb-synced": (c) => !c.rgb.sync,
+  "rgb-perled": (c) => c.rgb.sync,
+  "field-color": (c) => ["rainbow", "rainbow_reverse", "hue_cycle"].includes(c.rgb.style),
+  "field-speed": (c) => c.rgb.style === "solid",
+  "fan-auto": (c) => c.fan.mode !== "auto",
+};
+
 // Each control names its config key in data-cfg="section.key".
 const controls = [...document.querySelectorAll("[data-cfg]")];
 const pending = {}; // timers of changes that the server did not confirm yet
@@ -487,13 +536,16 @@ const pending = {}; // timers of changes that the server did not confirm yet
 function readControl(el) {
   if (el.type === "checkbox") return el.checked;
   if (el.dataset.type === "bool") return el.value === "true";
-  return el.type === "range" || el.type === "number" || el.dataset.type === "int" ? Number(el.value) : el.value;
+  return el.type === "range" || el.dataset.type === "int" ? Number(el.value) : el.value;
 }
 
 function writeControl(el, v) {
   if (el.type === "checkbox") el.checked = v;
   else if (el.type === "radio") el.checked = el.value === String(v);
-  else if (el.value !== String(v)) el.value = v;
+  else if (el.value !== String(v)) {
+    el.value = v;
+    if (el.selectedIndex === -1) el.add(new Option(`${v} ${el.dataset.unit}`, v, true, true)); // set with the CLI
+  }
 }
 
 function showOutput(el) {
@@ -525,9 +577,7 @@ function syncControls(force) {
     if (force || (el !== document.activeElement && !pending[el.dataset.cfg])) writeControl(el, cfg[section][key]);
     showOutput(el);
   }
-  set("web-port", cfg.web.port);
-  $("rgb-synced").hidden = !cfg.rgb.sync;
-  $("rgb-perled").hidden = cfg.rgb.sync;
+  for (const id in UNUSED) $(id).hidden = UNUSED[id](cfg);
   const box = $("led-pickers");
   while (box.children.length < cfg.rgb.colors.length) box.appendChild(ledPicker());
   while (box.children.length > cfg.rgb.colors.length) box.lastChild.remove();
@@ -549,7 +599,6 @@ function wireControls() {
     const slow = el.type === "range" || el.type === "color";
     el.addEventListener(slow ? "input" : "change", () => {
       showOutput(el);
-      if (el.type === "number" && !el.checkValidity()) return toast(el.validationMessage);
       patch(el.dataset.cfg, readControl(el), slow ? 200 : 0);
     });
   }

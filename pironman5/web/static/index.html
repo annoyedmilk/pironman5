@@ -49,6 +49,7 @@
     </div>
     <div class="cores" id="cores" aria-label="Load of each core"></div>
     <p class="sub" id="cpu-sub">&nbsp;</p>
+    <p class="sub" id="cpu-load">&nbsp;</p>
   </article>
 
   <article class="card tile span-3">
@@ -68,6 +69,7 @@
     </div>
     <div class="meter" id="mem-meter"><i></i></div>
     <p class="sub" id="mem-sub">&nbsp;</p>
+    <p class="sub" id="swap-sub">&nbsp;</p>
   </article>
 
   <article class="card tile span-3">
@@ -77,11 +79,13 @@
     </div>
     <div class="meter" id="disk-meter"><i></i></div>
     <p class="sub" id="disk-sub">&nbsp;</p>
+    <p class="sub" id="io-sub">&nbsp;</p>
   </article>
 
   <section class="history span-12">
     <div class="section-head">
       <h2>History</h2>
+      <p class="note" id="note" role="status" hidden><svg aria-hidden="true"><use href="#i-past"/></svg><span id="note-text"></span></p>
       <div class="seg" id="range" role="radiogroup" aria-label="Time range">
         <label><input type="radio" name="range" value="10m"><span>10 min</span></label>
         <label><input type="radio" name="range" value="1h" checked><span>1 hour</span></label>
@@ -109,7 +113,14 @@
         </div>
         <svg class="plot" id="plot-temp" role="img" aria-label="CPU temperature"></svg>
       </div>
-      <div class="tip" id="tip" hidden></div>
+      <div class="plot-box">
+        <div class="plot-head">
+          <h3>Power</h3>
+          <div class="legend"><span><b id="lg-power"></b></span></div>
+        </div>
+        <svg class="plot" id="plot-power" role="img" aria-label="Power of the Pi in watts"></svg>
+      </div>
+      <div class="tip" id="tip" role="status" hidden></div>
     </div>
   </section>
 
@@ -117,15 +128,15 @@
     <h2>Power and health</h2>
     <p class="value"><span id="power">n/a</span><small id="power-unit"></small></p>
     <dl class="rows">
-      <div><dt>Input</dt><dd id="input-v">n/a</dd></div>
+      <div><dt>Supply</dt><dd id="input-v">n/a</dd></div>
       <div><dt>Core</dt><dd id="core-v">n/a</dd></div>
       <div><dt>RTC battery</dt><dd id="batt-v">n/a</dd></div>
     </dl>
     <ul class="health" id="health">
       <li data-k="undervoltage"><svg><use href="#i-none"/></svg><span>Voltage</span><em></em></li>
       <li data-k="throttled"><svg><use href="#i-none"/></svg><span>Throttling</span><em></em></li>
-      <li data-k="freq_capped"><svg><use href="#i-none"/></svg><span>Frequency</span><em></em></li>
-      <li data-k="soft_temp"><svg><use href="#i-none"/></svg><span>Temp limit</span><em></em></li>
+      <li data-k="freq_capped"><svg><use href="#i-none"/></svg><span>CPU speed</span><em></em></li>
+      <li data-k="soft_temp"><svg><use href="#i-none"/></svg><span>Heat</span><em></em></li>
     </ul>
   </article>
 
@@ -151,7 +162,6 @@
       <div><dt>Bootloader</dt><dd id="sys-firmware">n/a</dd></div>
       <div><dt>Uptime</dt><dd id="sys-uptime">n/a</dd></div>
       <div><dt>Processes</dt><dd id="sys-procs">n/a</dd></div>
-      <div><dt>Load</dt><dd id="sys-load">n/a</dd></div>
     </dl>
   </article>
 
@@ -182,7 +192,6 @@
       </div>
     </div>
     <div id="rgb-synced">
-      <div class="field"><label class="label" for="rgb-color">Color</label><input type="color" id="rgb-color" data-cfg="rgb.color"></div>
       <div class="field"><label class="label" for="rgb-style">Effect</label>
         <select id="rgb-style" data-cfg="rgb.style">
           <option value="solid">Solid</option>
@@ -193,7 +202,8 @@
           <option value="rainbow_reverse">Rainbow reverse</option>
           <option value="hue_cycle">Hue cycle</option>
         </select></div>
-      <div class="field"><label class="label" for="rgb-speed">Speed</label>
+      <div class="field" id="field-color"><label class="label" for="rgb-color">Color</label><input type="color" id="rgb-color" data-cfg="rgb.color"></div>
+      <div class="field" id="field-speed"><label class="label" for="rgb-speed">Speed</label>
         <input type="range" id="rgb-speed" min="0" max="100" data-cfg="rgb.speed"><output for="rgb-speed"></output></div>
     </div>
     <div id="rgb-perled" hidden>
@@ -219,7 +229,9 @@
     <div class="field"><label class="label" for="oled-brightness">Brightness</label>
       <input type="range" id="oled-brightness" min="0" max="100" data-cfg="oled.brightness"><output for="oled-brightness" data-suffix="%"></output></div>
     <div class="field"><label class="label" for="oled-sleep">Sleep after</label>
-      <input type="number" id="oled-sleep" required min="0" max="3600" step="1" data-cfg="oled.sleep_timeout"><span class="hint">seconds, 0: never (can burn in)</span></div>
+      <select id="oled-sleep" data-cfg="oled.sleep_timeout" data-type="int" data-unit="seconds">
+        <option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option><option value="0">Never (can burn in)</option>
+      </select></div>
   </article>
 
   <article class="card span-6">
@@ -232,13 +244,12 @@
         <label><input type="radio" name="fan-mode" value="auto" data-cfg="fan.mode"><span>Automatic</span></label>
       </div>
     </div>
-    <div class="field"><label class="label" for="fan-on-temp">On above</label>
+    <div class="field" id="fan-auto"><label class="label" for="fan-on-temp">On above</label>
       <input type="range" id="fan-on-temp" min="30" max="90" data-cfg="fan.on_temp"><output for="fan-on-temp" data-fmt="temp"></output></div>
-    <p class="hint">In automatic mode the fans stop a few degrees below this temperature. The firmware controls the CPU tower fan.</p>
   </article>
 
   <article class="card span-6">
-    <div class="card-head"><h2>System</h2></div>
+    <div class="card-head"><h2>General</h2></div>
     <div class="field">
       <span class="label" id="l-unit">Temperature unit</span>
       <div class="seg" role="radiogroup" aria-labelledby="l-unit">
@@ -246,11 +257,14 @@
         <label><input type="radio" name="unit" value="F" data-cfg="system.temperature_unit"><span>°F</span></label>
       </div>
     </div>
-    <div class="field"><label class="label" for="sys-interval">Sample interval</label>
-      <input type="number" id="sys-interval" required min="0.2" max="60" step="0.1" data-cfg="system.data_interval"><span class="hint">seconds</span></div>
-    <div class="field"><label class="label" for="hist-days">Keep history</label>
-      <input type="number" id="hist-days" required min="1" max="365" step="1" data-cfg="history.retention_days"><span class="hint">days</span></div>
-    <p class="hint">The dashboard uses port <span id="web-port"></span>. To change it, set <code>web.port</code> with the CLI and restart the service.</p>
+    <div class="field"><label class="label" for="sys-interval">Update every</label>
+      <select id="sys-interval" data-cfg="system.data_interval" data-type="int" data-unit="seconds">
+        <option value="1">1 second</option><option value="2">2 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option>
+      </select></div>
+    <div class="field"><label class="label" for="hist-days">Keep history for</label>
+      <select id="hist-days" data-cfg="history.retention_days" data-type="int" data-unit="days">
+        <option value="7">1 week</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option>
+      </select></div>
   </article>
 
 </div>
