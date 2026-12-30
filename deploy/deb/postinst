@@ -1,0 +1,69 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+running() { [ -d /run/systemd/system ]; }
+
+# Versions before 0.4.0 were not a package. Their units in /etc would win over the new ones.
+unit=/etc/systemd/system/pironman5.service
+if [ -e $unit ] && grep -q '^ExecStart=/opt/pironman5/venv/' $unit; then
+    if running; then systemctl stop pironman5 || true; fi
+    rm -rf $unit /etc/systemd/system/pironman5-sdslot.service /etc/modules-load.d/pironman5.conf /opt/pironman5/venv
+    rm -f /etc/systemd/system/multi-user.target.wants/pironman5.service \
+        /etc/systemd/system/multi-user.target.wants/pironman5-sdslot.service
+    rmdir --ignore-fail-on-non-empty /opt/pironman5
+    [ ! -L /usr/local/bin/pironman5 ] || rm /usr/local/bin/pironman5
+fi
+
+id -u pironman5 >/dev/null 2>&1 || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin pironman5
+# On Ubuntu the group dialout owns the GPIO, SPI and I2C devices.
+for group in spi i2c gpio video dialout; do
+    if getent group $group >/dev/null; then usermod -aG $group pironman5; fi
+done
+mkdir -p /etc/pironman5
+chown pironman5:pironman5 /etc/pironman5
+
+# vcgencmd needs this device. Ubuntu has no rule for it, so only root can open it. Give it to the service
+# only, because /dev/vcio can also write the OTP memory. A rule of the OS comes later and wins.
+vcio=/dev/vcio
+[ ! -c /dev/vcio_gencmd ] || vcio=/dev/vcio_gencmd  # newer kernels, for vcgencmd only
+if [ -c $vcio ] && ! runuser -u pironman5 -- test -w $vcio; then
+    echo "KERNEL==\"${vcio##*/}\", GROUP=\"pironman5\", MODE=\"0660\"" > /etc/udev/rules.d/05-pironman5.rules
+    { udevadm control --reload && udevadm trigger --settle $vcio; } || true
+fi
+
+# The first install prepares the boot. An update leaves the files as they are.
+config=/boot/firmware/config.txt
+if [ -z "$2" ] && [ -f $config ]; then
+    sed -i '/^dtoverlay=sunfounder-pironman5$/d' $config  # of the versions before 0.3.0
+    missing=
+    for line in dtparam=spi=on dtparam=i2c_arm=on dtoverlay=gpio-ir,gpio_pin=13; do
+        grep -qxF $line $config || missing="$missing\n$line"
+    done
+    # The file can end in a section for another model, or without a newline.
+    [ -z "$missing" ] || printf '\n[all]%b\n' "$missing" >> $config
+    modprobe i2c-dev || true
+
+    # In halt the Pi 5 keeps 3.3 V on, so the case fans run. A value that the user set stays.
+    boot=$(mktemp)
+    if rpi-eeprom-config > "$boot" 2>/dev/null && ! grep -q '^POWER_OFF_ON_HALT=' "$boot"; then
+        printf '\n[all]\nPOWER_OFF_ON_HALT=1\n' >> "$boot"
+        rpi-eeprom-config --apply "$boot" || echo "Cannot write the bootloader config, skipped." >&2
+    fi
+    rm -f "$boot"
+fi
+
+py3compile -p pironman5 /usr/lib/pironman5
+for name in pironman5.service pironman5-sdslot.service; do
+    if deb-systemd-helper --quiet was-enabled $name; then
+        deb-systemd-helper enable $name >/dev/null || true
+    fi
+    deb-systemd-helper update-state $name >/dev/null || true
+done
+if running; then
+    systemctl daemon-reload
+    deb-systemd-invoke restart pironman5.service pironman5-sdslot.service || true
+fi
+if [ -z "$2" ]; then
+    port=$(pironman5 config | sed -n 's/.*"port": \([0-9]*\).*/\1/p')
+    echo "Pironman 5 is ready. Restart the Pi, then open http://$(hostname -I | cut -d' ' -f1):$port"
+fi

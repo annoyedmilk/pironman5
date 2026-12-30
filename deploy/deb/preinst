@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# The software of SunFounder uses the same service name, and its unit in /etc would win.
+unit=/etc/systemd/system/pironman5.service
+if [ "$1" = install ] && [ -e $unit ] && ! grep -q '^ExecStart=.*/pironman5 run$' $unit; then
+    echo "Another program already uses $unit. Is it the SunFounder software? Uninstall it first." >&2
+    exit 1
+fi

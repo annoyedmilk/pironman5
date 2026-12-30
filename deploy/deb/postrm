@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = purge ]; then
+    deb-systemd-helper purge pironman5.service pironman5-sdslot.service >/dev/null || true
+    rm -rf /etc/pironman5 /var/lib/pironman5 /etc/udev/rules.d/05-pironman5.rules
+    userdel pironman5 2>/dev/null || true
+fi
+[ ! -d /run/systemd/system ] || systemctl daemon-reload || true
